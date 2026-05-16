@@ -19,10 +19,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
-  ChevronDown,
   Film,
   Loader2,
-  Search,
   Sparkles,
   Star,
   Tv,
@@ -314,20 +312,19 @@ export default function MoodBrowse({
   const [error, setError] = useState<string | null>(null);
 
   // Free-form input
-  const [freeOpen, setFreeOpen] = useState(false);
   const [freeQuery, setFreeQuery] = useState("");
   const [freeSubmitted, setFreeSubmitted] = useState<string | null>(null);
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
   const [geminiLoading, setGeminiLoading] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
 
   // Rotate free-form placeholder
   useEffect(() => {
-    if (!freeOpen) return;
     const id = window.setInterval(() => {
       setPlaceholderIdx((i) => (i + 1) % FREE_PLACEHOLDERS.length);
     }, 3200);
     return () => window.clearInterval(id);
-  }, [freeOpen]);
+  }, []);
 
   const selectedMood = useMemo(
     () => MOODS.find((m) => m.key === selected) ?? null,
@@ -531,7 +528,6 @@ export default function MoodBrowse({
     : freeSubmitted
     ? `Matches for "${freeSubmitted}"`
     : "Pick a vibe. We'll find your watch.";
-  const heroAccent = selectedMood?.accentText ?? "text-white";
 
   const showingResults = Boolean(selectedMood) || Boolean(freeSubmitted);
 
@@ -550,31 +546,23 @@ export default function MoodBrowse({
       />
 
       <div className="relative z-10 px-3 sm:px-5 lg:px-10 xl:px-14 pt-8 sm:pt-14 pb-10">
-        {/* ── Hero ─────────────────────────────────────────────────────────── */}
-        <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
-          <div
-            className="mb-4 flex h-11 w-11 items-center justify-center rounded-full"
-            style={{
-              background: `rgba(${glow},0.15)`,
-              color: `rgb(${glow})`,
-            }}
-          >
-            <Sparkles size={20} />
-          </div>
+        {/* ── Hero masthead ────────────────────────────────────────────────── */}
+        <div className="mx-auto max-w-5xl">
           <AnimatePresence mode="wait">
             <motion.h1
               key={heroTitle}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.25 }}
-              className={cn(
-                "text-[32px] font-black tracking-[-0.04em] sm:text-[48px] md:text-[56px]",
-                heroAccent
-              )}
-              style={selectedMood ? { color: `rgb(${glow})` } : undefined}
+              transition={{ duration: 0.3 }}
+              className="italic leading-[0.88] tracking-[-0.015em]"
+              style={{
+                fontFamily: "'Cormorant Garamond', Georgia, serif",
+                fontSize: "var(--type-display-1)",
+                color: selectedMood ? `rgb(${glow})` : "var(--gf-cream)",
+              }}
             >
-              {selectedMood && <span className="mr-2 align-middle">{selectedMood.emoji}</span>}
+              {selectedMood && <span className="not-italic mr-3">{selectedMood.emoji}</span>}
               {heroTitle}
             </motion.h1>
           </AnimatePresence>
@@ -585,7 +573,7 @@ export default function MoodBrowse({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, delay: 0.05 }}
-              className="mt-2 text-[13px] tracking-wide text-white/50 sm:text-[14px]"
+              className="mt-3 font-mono text-[11px] uppercase tracking-[0.13em] text-white/40"
             >
               {heroSubtitle}
             </motion.p>
@@ -593,7 +581,7 @@ export default function MoodBrowse({
         </div>
 
         {/* ── Persistent mood chips row ────────────────────────────────────── */}
-        <div className="mt-10 flex flex-wrap justify-center gap-2 sm:gap-2.5">
+        <div className="mt-8 flex flex-wrap justify-start gap-2 sm:gap-2.5">
           {MOODS.map((mood) => {
             const active = selected === mood.key;
             return (
@@ -627,61 +615,38 @@ export default function MoodBrowse({
           })}
         </div>
 
-        {/* ── Free-form "describe something specific" toggle ───────────────── */}
-        <div className="mx-auto mt-5 flex max-w-2xl flex-col items-center">
-          <button
-            onClick={() => setFreeOpen((v) => !v)}
-            className="group inline-flex items-center gap-1.5 text-[12px] font-medium text-white/50 transition hover:text-white/80"
+        {/* ── Free-form search — editorial underline style ─────────────────── */}
+        <div className="mx-auto mt-6 max-w-5xl">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = freeQuery.trim();
+              if (!q) return;
+              setFreeSubmitted(q);
+            }}
           >
-            <ChevronDown
-              size={14}
-              className={cn(
-                "transition-transform duration-300",
-                freeOpen ? "rotate-180" : "rotate-0"
-              )}
-            />
-            describe something specific
-          </button>
-
-          <AnimatePresence initial={false}>
-            {freeOpen && (
-              <motion.form
-                key="free-input"
-                initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                animate={{ opacity: 1, height: "auto", marginTop: 12 }}
-                exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = freeQuery.trim();
-                  if (!q) return;
-                  setFreeSubmitted(q);
-                }}
-                className="w-full overflow-hidden"
+            <div
+              className="relative border-b-2 transition-colors duration-200"
+              style={{ borderColor: inputFocused ? "var(--gf-amber)" : "rgba(255,255,255,0.12)" }}
+            >
+              <input
+                type="text"
+                value={freeQuery}
+                onChange={(e) => setFreeQuery(e.target.value)}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
+                placeholder={FREE_PLACEHOLDERS[placeholderIdx]}
+                className="w-full bg-transparent py-3 pr-20 text-[15px] text-white placeholder-white/25 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!freeQuery.trim()}
+                className="absolute right-0 top-1/2 -translate-y-1/2 font-mono text-[11px] uppercase tracking-[0.13em] transition enabled:text-[var(--gf-amber)] disabled:cursor-not-allowed disabled:text-white/20"
               >
-                <div className="relative">
-                  <Search
-                    size={15}
-                    className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35"
-                  />
-                  <input
-                    type="text"
-                    value={freeQuery}
-                    onChange={(e) => setFreeQuery(e.target.value)}
-                    placeholder={FREE_PLACEHOLDERS[placeholderIdx]}
-                    className="w-full rounded-full border border-white/10 bg-white/[0.03] py-3 pl-11 pr-24 text-[13.5px] text-white placeholder-white/30 outline-none transition focus:border-[#e8a020]/40 focus:bg-white/[0.05]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!freeQuery.trim()}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-[#e8a020] px-4 py-1.5 text-[11.5px] font-bold text-black transition enabled:hover:bg-[#f5c96a] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Find
-                  </button>
-                </div>
-              </motion.form>
-            )}
-          </AnimatePresence>
+                Search ↵
+              </button>
+            </div>
+          </form>
         </div>
 
         {/* ── Results section ──────────────────────────────────────────────── */}
@@ -755,9 +720,12 @@ export default function MoodBrowse({
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 md:gap-4">
-                  {results.map((item) => (
-                    <button
+                  {results.map((item, i) => (
+                    <motion.button
                       key={`${item._mediaType}-${item.id}`}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25, delay: i * 0.05 }}
                       onClick={() => onOpen(item, item._mediaType)}
                       className="group text-left"
                     >
@@ -803,7 +771,7 @@ export default function MoodBrowse({
                         {getTitle(item)}
                       </div>
                       <div className="mt-0.5 text-[12px] text-white/40">{getYear(item)}</div>
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
               )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Film, Info, Play, Star } from "lucide-react";
+import { Film, Info, Play } from "lucide-react";
 import { BACKDROP_BASE } from "../../config";
 import { tmdbFetch } from "../../services/tmdb";
 import { omdbFetch } from "../../services/omdb";
@@ -46,15 +46,6 @@ export function Hero({
   const [heroIndex, setHeroIndex]   = useState(0);
   const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [omdbData, setOmdbData]     = useState<{ imdb: string | null; metacritic: string | null }>({ imdb: null, metacritic: null });
-
-  useEffect(() => {
-    if (document.getElementById("hero-display-font")) return;
-    const link = document.createElement("link");
-    link.id   = "hero-display-font";
-    link.rel  = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Creepster&family=Bebas+Neue&display=swap";
-    document.head.appendChild(link);
-  }, []);
 
   useEffect(() => { setHeroIndex(0); }, [sourceItems.length, sourceItems[0]?.id]);
 
@@ -106,9 +97,7 @@ export function Hero({
   const genres    = (item.genre_ids || []).slice(0, 4).map(id => GENRES[id]).filter(Boolean);
   const year      = getYear(item);
   const isTv      = mediaType === "tv";
-  const subtitle  = isTv ? "Season 1" : year ? `${year}` : "";
   const rating    = item.vote_average || 0;
-  const starCount = Math.round(rating / 2);
   const imdbLabel = omdbData.imdb || (rating > 0 ? rating.toFixed(1) : null);
 
   const primaryGid = (item.genre_ids || [])[0];
@@ -128,6 +117,9 @@ export function Hero({
         transition: "background 0.9s ease",
       }}
     >
+      {/* Film-rebate marks — editorial amber hairlines */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[7] h-[1.5px]" style={{ background: `linear-gradient(90deg, transparent, ${theme.accent} 18%, ${theme.accent} 82%, transparent)`, opacity: 0.4 }} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[7] h-[1.5px]" style={{ background: `linear-gradient(90deg, transparent, ${theme.accent} 18%, ${theme.accent} 82%, transparent)`, opacity: 0.4 }} />
       <AnimatePresence mode="sync">
         <motion.div
           key={`bgtint-${heroIndex}`}
@@ -194,64 +186,36 @@ export function Hero({
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           className="flex w-full max-w-[min(480px,56%)] flex-col items-start text-left"
         >
+          {/* Editorial display title — Cormorant Garamond italic, cream */}
           <motion.h1
             key={`title-${heroIndex}`}
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.06 }}
-            className="mb-1 leading-[0.95] uppercase tracking-wide"
+            className="mb-2 italic leading-[0.88] tracking-[-0.015em]"
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: "clamp(36px, 5.5vw, 76px)",
-              color: theme.accent,
-              textShadow: `0 0 48px ${theme.accent}50, 0 3px 10px rgba(0,0,0,.95)`,
+              fontSize: "var(--type-display-1)",
+              color: "var(--gf-cream)",
+              textShadow: "0 3px 18px rgba(0,0,0,.9)",
             }}
           >
             {getTitle(item)}
           </motion.h1>
 
-          {subtitle && (
-            <motion.p
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              transition={{ duration: 0.4, delay: 0.12 }}
-              className="mb-3 text-[16px] font-semibold text-white/75 sm:text-[18px]"
-            >
-              {subtitle}
-            </motion.p>
-          )}
-
+          {/* Small-caps meta band: year · genre · rating */}
           <motion.div
+            key={`meta-${heroIndex}`}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, delay: 0.18 }}
-            className="mb-3 flex items-center gap-1"
+            transition={{ duration: 0.4, delay: 0.14 }}
+            className="mb-6 flex items-center gap-[9px] font-mono text-[11px] uppercase tracking-[0.13em] text-white/45"
           >
-            {[1,2,3,4,5].map(i => (
-              <Star
-                key={i} size={18}
-                className={i <= starCount ? "fill-[#ffd700] text-[#ffd700]" : "fill-white/15 text-white/15"}
-              />
-            ))}
-            {imdbLabel && (
-              <span className="ml-2.5 inline-flex items-center gap-1 rounded-full border border-[#e8a020]/30 bg-[#e8a020]/10 px-2.5 py-0.5 text-[12px] font-semibold text-[#e8a020]">
-                <Star size={10} className="fill-[#e8a020] shrink-0" />
-                {imdbLabel}
-              </span>
-            )}
+            {year && year !== "—" && <span>{year}</span>}
+            {year && year !== "—" && genres[0] && <span style={{ color: theme.accent }}>·</span>}
+            {genres[0] && <span>{genres[0]}</span>}
+            {isTv && <React.Fragment><span style={{ color: theme.accent }}>·</span><span>Series</span></React.Fragment>}
+            {imdbLabel && <React.Fragment><span style={{ color: theme.accent }}>·</span><span style={{ color: theme.accent }}>★ {imdbLabel}</span></React.Fragment>}
           </motion.div>
-
-          {genres.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              transition={{ duration: 0.4, delay: 0.24 }}
-              className="mb-5 flex flex-wrap items-center gap-1.5"
-            >
-              {genres.map((g) => (
-                <span key={g} className="rounded-full border border-white/15 bg-white/[0.07] px-2.5 py-[3px] text-[12px] font-medium text-white/70">
-                  {g}
-                </span>
-              ))}
-            </motion.div>
-          )}
 
           {item.overview && (
             <motion.p

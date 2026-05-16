@@ -775,8 +775,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
                 {/* Title */}
                 <h1
-                  className="font-cinematic text-[52px] md:text-[72px] lg:text-[84px] leading-none text-white"
-                  style={{ letterSpacing: "0.01em", textShadow: "0 4px 32px rgba(0,0,0,0.8)" }}
+                  className="font-display italic text-[52px] md:text-[72px] lg:text-[84px] leading-[0.88] text-white"
+                  style={{ letterSpacing: "-0.015em", textShadow: "0 4px 32px rgba(0,0,0,0.8)" }}
                 >
                   {title}
                 </h1>
@@ -797,10 +797,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                     {/* TMDb rating */}
                     {rating !== null && rating > 0 && (
                       <>
-                        <span className="flex items-center gap-1 text-[13px] font-bold" style={{ color: "#e8a020" }}>
-                          <Star size={11} fill="#e8a020" strokeWidth={0} />
-                          {rating}
-                        </span>
+                        <span className="font-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: "#e8a020" }}>★ {rating}</span>
                         <span style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}>·</span>
                       </>
                     )}
@@ -830,7 +827,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                     {metaTokens.map((tok, i) => (
                       <React.Fragment key={i}>
                         {i > 0 && <span style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}>·</span>}
-                        <span className="text-[12px] font-medium" style={{ color: "#666" }}>{tok}</span>
+                        <span className="font-mono text-[11px] uppercase tracking-[0.08em]" style={{ color: "rgba(255,255,255,0.45)" }}>{tok}</span>
                       </React.Fragment>
                     ))}
                   </div>

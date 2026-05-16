@@ -136,7 +136,7 @@ export function ListsView({
             <ChevronLeft size={18} />
           </motion.button>
           <h2 className="text-[16px] font-bold tracking-tight text-white">{listName}</h2>
-          <span className="ml-auto rounded-full bg-white/[0.06] px-2.5 py-1 text-[12px] font-medium text-white/40">
+          <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.14em] text-white/30">
             {displayItems.length} {displayItems.length === 1 ? "title" : "titles"}
           </span>
         </div>
