@@ -158,7 +158,7 @@ function CatalogGridCard({
       {/* Poster inner — overflow:hidden clips the tray slide animation */}
       <div
         className="relative aspect-[2/3] overflow-hidden rounded-[2px] transition-[border-color] duration-300"
-        style={{ background: "var(--gf-bg-card)", border: "1px solid rgba(245,239,225,0.08)", ...borderLeftStyle }}
+        style={{ background: "transparent", border: "1px solid rgba(232,160,32,0.08)", ...borderLeftStyle }}
       >
         {item.posterPath ? (
           <img
@@ -616,10 +616,10 @@ function RightSidebar({
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono text-[9px]" style={{ color: "var(--gf-muted)" }}>{c.all}</span>
-                <span
-                  className="text-[8px] transition-transform duration-150"
-                  style={{ color: "rgba(255,255,255,0.2)", display: "inline-block", transform: isOpen ? "rotate(90deg)" : "none" }}
-                >▶</span>
+                <div
+                  className="h-[9px] w-px transition-transform duration-200"
+                  style={{ background: "rgba(255,255,255,0.22)", transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
+                />
               </div>
             </div>
 
@@ -639,7 +639,7 @@ function RightSidebar({
                       onClick={(e) => { e.stopPropagation(); onTabChange(sec.key); onMediaFilterChange(sub.key); }}
                     >
                       <span
-                        className="font-fraunces text-[13px] italic"
+                        className="font-serif text-[13px] italic"
                         style={{ color: isActiveSub ? "var(--gf-cream)" : "rgba(245,239,225,0.45)", fontWeight: isActiveSub ? 600 : 400 }}
                       >
                         {sub.label}
