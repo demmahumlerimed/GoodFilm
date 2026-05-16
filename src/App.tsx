@@ -1654,7 +1654,7 @@ function TopPillNav({
   return (
     <>
       {/* ── Cinematic top nav — desktop only (md+); mobile uses MobileTopBar ── */}
-      <header className="sticky top-0 z-[60] w-full bg-[#080604]/95 backdrop-blur-xl hidden md:block" style={{ isolation: "isolate" }}>
+      <header className="sticky top-0 z-[60] w-full bg-[#080604] hidden md:block" style={{ isolation: "isolate" }}>
         {/* Bottom border line */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[rgba(245,239,225,0.06)]" />
 
@@ -1687,8 +1687,8 @@ function TopPillNav({
                   {active && (
                     <motion.div
                       layoutId="nav-pill"
-                      className="absolute inset-0 rounded-full border border-[rgba(245,239,225,0.10)]"
-                      style={{ background: "rgba(20,16,12,0.95)" }}
+                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
+                      style={{ background: "var(--gf-amber)" }}
                       transition={{ type: "spring", stiffness: 400, damping: 32 }}
                     />
                   )}
@@ -1907,30 +1907,27 @@ function TopPillNav({
                   </div>
                 )}
 
-                {/* Pill input */}
-                <div className="relative w-full max-w-[680px]">
-                  <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/36">
-                    <Search size={18} strokeWidth={2} />
-                  </div>
+                {/* Editorial underline input */}
+                <div className="relative w-full max-w-[680px] border-b-2" style={{ borderColor: "var(--gf-amber)" }}>
                   <input
                     autoFocus
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Escape") { setIsSearchOpen(false); setSearch(""); setSearchFilter("all"); } }}
                     placeholder={
-                      searchFilter === "movie" ? "Search movies…" :
+                      searchFilter === "movie" ? "Search films…" :
                       searchFilter === "tv" ? "Search series…" :
-                      searchFilter === "anime" ? "Search anime titles…" :
-                      "Search…"
+                      searchFilter === "anime" ? "Search anime…" :
+                      "Search films and shows…"
                     }
-                    className="h-[52px] w-full rounded-full border border-white/[0.08] bg-white/[0.05] pl-11 pr-11 text-[16px] text-white outline-none placeholder:text-white/32 focus:border-white/[0.14] focus:bg-white/[0.07] transition-all"
+                    className="w-full bg-transparent py-4 pr-12 text-[22px] text-white outline-none placeholder:text-white/25"
                   />
                   {search && (
                     <button
                       onClick={() => setSearch("")}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-white/8 text-white/60 transition hover:bg-white/14 hover:text-white"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center text-white/40 transition hover:text-white"
                     >
-                      <X size={14} />
+                      <X size={16} />
                     </button>
                   )}
                 </div>
