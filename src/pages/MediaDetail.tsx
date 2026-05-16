@@ -566,7 +566,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
       {/* ── Nav — mirrors inline TopPillNav in App.tsx for visual consistency ── */}
       <header
-        className="sticky top-0 z-[60] w-full bg-[#080604]/95 backdrop-blur-xl hidden md:block"
+        className="sticky top-0 z-[60] w-full bg-[#080604] hidden md:block"
         style={{ isolation: "isolate" }}
       >
         {/* Bottom border line */}

@@ -100,7 +100,7 @@ export function GoodFilmFooter() {
             <motion.div key={col.label}
               initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }} transition={{ duration: 0.5, delay: 0.08 * (idx + 1) }}>
-              <h4 className="mb-4 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35 font-body">{col.label}</h4>
+              <h4 className="mb-4 font-mono text-[9px] font-medium uppercase tracking-[0.18em] text-white/30">{col.label}</h4>
               <ul className="space-y-2.5">
                 {col.links.map(link => (
                   <li key={link.title}>
@@ -124,10 +124,10 @@ export function GoodFilmFooter() {
           initial={{ opacity: 0 }} whileInView={{ opacity: 1 }}
           viewport={{ once: true }} transition={{ duration: 0.5, delay: 0.4 }}
           className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-white/6 pt-6 sm:mt-12 sm:flex-row sm:pt-8 sm:gap-4">
-          <p className="text-[11px] text-white/25">Powered by TMDB · IMDb · OMDb</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/20">Powered by TMDB · IMDb · OMDb</p>
           <div className="flex items-center gap-4">
             {["Privacy", "Terms", "Cookies"].map(label => (
-              <a key={label} href="#" className="text-[11px] text-white/25 transition hover:text-white/50">{label}</a>
+              <a key={label} href="#" className="font-mono text-[10px] uppercase tracking-[0.1em] text-white/20 transition hover:text-white/45">{label}</a>
             ))}
           </div>
         </motion.div>
