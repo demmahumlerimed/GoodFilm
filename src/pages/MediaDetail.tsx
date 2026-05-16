@@ -590,8 +590,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
           {/* ── LEFT: Logo wordmark ── */}
           <Link to="/" className="shrink-0">
             <span
-              style={{ fontFamily: "'Inter Tight', system-ui, sans-serif" }}
-              className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1]"
+              className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
             >
               GOODFILM
             </span>
@@ -617,7 +616,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                       : "text-[rgba(245,239,225,0.62)] font-medium hover:text-[#f5efe1]"
                   }`
                 }
-                style={{ fontFamily: "'Inter Tight', system-ui, sans-serif" }}
               >
                 {label}
               </NavLink>
@@ -630,7 +628,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
             <Link
               to="/lists"
               className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1]"
-              style={{ fontFamily: "'Inter Tight', system-ui, sans-serif" }}
               aria-label="Library"
             >
               <Heart size={16} strokeWidth={1.8} />

@@ -201,7 +201,7 @@ export function Hero({
             transition={{ duration: 0.5, delay: 0.06 }}
             className="mb-1 leading-[0.95] uppercase tracking-wide"
             style={{
-              fontFamily: "'Creepster', 'Bebas Neue', 'Impact', cursive",
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
               fontSize: "clamp(36px, 5.5vw, 76px)",
               color: theme.accent,
               textShadow: `0 0 48px ${theme.accent}50, 0 3px 10px rgba(0,0,0,.95)`,

@@ -5,20 +5,27 @@
 /* ── Velvet Cinema Theme ────────────────────────────────────────────────────
    Inspired by Claude's refined design language:
    warm espresso-black palette, editorial amber accent,
-   Instrument Serif (display) + DM Sans (body).
+   Cormorant Garamond (display) + Bricolage Grotesque (body).
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
-  /* Espresso-black backgrounds — warm, not cold/blue (Cinematheque v2 palette) */
-  --gf-bg-deep:       #0a0807;   /* deep espresso black                         */
-  --gf-bg-surface:    #110e0b;   /* card / panel surface                        */
-  --gf-bg-elevated:   #1a1612;   /* modals, popovers                            */
-  --gf-bg-card:       #1f1a15;   /* card hover target                           */
+  /* Espresso-black backgrounds — OKLCH, amber-hue tinted (hue ≈ 75°) */
+  --gf-bg-deep:       oklch(0.13 0.012 75);  /* deep espresso black              */
+  --gf-bg-surface:    oklch(0.16 0.014 75);  /* card / panel surface             */
+  --gf-bg-elevated:   oklch(0.19 0.016 75);  /* modals, popovers                 */
+  --gf-bg-card:       oklch(0.21 0.016 75);  /* card hover target                */
 
-  /* Amber accent — warm, premium, editorial (re-tuned for Cinematheque v2) */
-  --gf-amber:         #d49636;   /* primary accent — slightly darker, less saturated */
-  --gf-amber-deep:    #a8721c;   /* deeper amber for gradients                  */
+  /* Amber accent ramp — OKLCH perceptually uniform (hue 75°) */
+  --gf-amber:         oklch(0.72 0.13 75);   /* primary accent                   */
+  --gf-amber-deep:    oklch(0.55 0.13 75);   /* deeper amber for gradients       */
   --gf-amber-glow:    rgba(212, 150, 54, 0.18);
   --gf-amber-subtle:  rgba(212, 150, 54, 0.07);
+  --gf-amber-100:     oklch(0.95 0.04 75);
+  --gf-amber-200:     oklch(0.88 0.07 75);
+  --gf-amber-300:     oklch(0.80 0.10 75);
+  --gf-amber-400:     oklch(0.72 0.13 75);   /* = --gf-amber */
+  --gf-amber-500:     oklch(0.62 0.14 75);
+  --gf-amber-600:     oklch(0.52 0.13 75);
+  --gf-amber-700:     oklch(0.42 0.11 75);
 
   /* Text hierarchy */
   --gf-cream:         #f5efe1;   /* warm cream — primary text                   */
@@ -33,6 +40,15 @@
   --gf-border:        rgba(245, 239, 225, 0.06);
   --gf-border-strong: rgba(245, 239, 225, 0.10);
   --gf-rule:          rgba(245, 239, 225, 0.08);
+
+  /* Type scale — 1.25× modular */
+  --type-display-1: clamp(2.5rem, 5vw, 4.25rem);
+  --type-display-2: clamp(1.875rem, 3vw, 2.75rem);
+  --type-h1: 1.75rem;
+  --type-h2: 1.25rem;
+  --type-body: 1rem;
+  --type-meta: 0.8125rem;
+  --type-micro: 0.6875rem;
 
   /* Legacy compatibility (kept for components using these vars) */
   --gf-purple-deep:   #1e160a;
@@ -58,7 +74,7 @@ body {
   overflow-x: hidden;
   background: var(--gf-bg-deep);
   color: var(--gf-cream);
-  font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
   font-feature-settings: 'ss01' 1, 'cv01' 1;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
@@ -85,38 +101,38 @@ body::after {
   background-repeat: repeat;
 }
 
-/* ── Display font — Syne (editorial, Dirtyline-adjacent) ────────────────── */
+/* ── Display font — Cormorant Garamond (high-contrast editorial serif) ───── */
 .gf-display {
-  font-family: 'Syne', system-ui, sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   letter-spacing: -0.025em;
-  font-weight: 700;
+  font-weight: 600;
 }
 .gf-display-800 {
-  font-family: 'Syne', system-ui, sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   letter-spacing: -0.03em;
-  font-weight: 800;
+  font-weight: 700;
 }
 
-/* ── Editorial display font — Instrument Serif ──────────────────────────── */
+/* ── Editorial display font — Cormorant Garamond ────────────────────────── */
 .gf-serif {
-  font-family: 'Instrument Serif', Georgia, serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
 }
 .gf-serif-italic {
-  font-family: 'Instrument Serif', Georgia, serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
 }
 
 /* ── Section heading — dual-layer editorial treatment ───────────────────── */
 /* Used for the animated word-reveal headings in PosterCard/SectionHeading */
 .gf-section-title {
-  font-family: 'Instrument Serif', Georgia, serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
   color: var(--gf-cream);
   letter-spacing: -0.02em;
 }
-/* Syne variant — for inline h3-level section labels like "Tonight's Pick" */
+/* Bricolage Grotesque — inline h3-level section labels like "Tonight's Pick" */
 .gf-section-label {
-  font-family: 'Syne', system-ui, sans-serif;
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--gf-cream);
@@ -326,8 +342,8 @@ button, [role="button"] {
   gap: 0.5rem;
   background: var(--gf-amber);
   color: #000;
-  font-family: 'Syne', system-ui, sans-serif;
-  font-weight: 700;
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-weight: 600;
   font-size: 13px;
   letter-spacing: -0.01em;
   padding: 10px 20px;
@@ -350,7 +366,7 @@ button, [role="button"] {
   .glow-purple {
     box-shadow: 0 0 24px var(--gf-amber-glow), 0 0 6px rgba(232, 160, 32, 0.08);
   }
-  .font-display { font-family: 'Syne', system-ui, sans-serif; }
-  .font-body    { font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif; }
-  .font-serif   { font-family: 'Instrument Serif', Georgia, serif; }
+  .font-display { font-family: 'Cormorant Garamond', Georgia, serif; }
+  .font-body    { font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
+  .font-serif   { font-family: 'Cormorant Garamond', Georgia, serif; }
 }

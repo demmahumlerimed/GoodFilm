@@ -870,7 +870,7 @@ export function MyListView({
               </div>
               <h1
                 className="flex flex-wrap items-baseline gap-[0.18em] leading-[0.88]"
-                style={{ fontFamily: "'Fraunces', Georgia, serif", letterSpacing: "-0.045em", margin: 0 }}
+                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", letterSpacing: "-0.045em", margin: 0 }}
               >
                 <span
                   className="italic"
@@ -884,7 +884,7 @@ export function MyListView({
                   Library
                 </span>
               </h1>
-              <p className="mt-[22px] text-[14px]" style={{ fontFamily: "'Fraunces', Georgia, serif", fontStyle: "italic", color: "var(--gf-muted)", letterSpacing: "0.01em" }}>
+              <p className="mt-[22px] text-[14px]" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontStyle: "italic", color: "var(--gf-muted)", letterSpacing: "0.01em" }}>
                 A personal cinematheque <span style={{ color: "var(--gf-amber)", margin: "0 6px" }}>·</span> curated by D.
               </p>
             </div>
@@ -904,7 +904,7 @@ export function MyListView({
                       <span
                         className="leading-none"
                         style={{
-                          fontFamily: "'Fraunces', Georgia, serif",
+                          fontFamily: "'Cormorant Garamond', Georgia, serif",
                           fontWeight: s.amber ? 400 : 500,
                           fontSize: 28,
                           fontStyle: s.amber ? "italic" : "normal",
@@ -941,7 +941,7 @@ export function MyListView({
             placeholder="Search the catalogue…"
             className="w-full bg-transparent pl-5 pr-6 text-[13px] outline-none"
             style={{
-              fontFamily: "'Fraunces', Georgia, serif",
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
               fontStyle: "italic",
               color: "var(--gf-cream)",
               borderBottom: "1px solid rgba(245,239,225,0.18)",
@@ -987,7 +987,7 @@ export function MyListView({
             style={{ color: "var(--gf-cream)" }}
           >
             <span className="font-mono text-[9px] uppercase tracking-[0.18em]" style={{ color: "var(--gf-muted)" }}>Sort —</span>
-            <span style={{ fontFamily: "'Fraunces', Georgia, serif", fontStyle: "italic", fontSize: 13 }}>{sortLabels[sortBy]}</span>
+            <span style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontStyle: "italic", fontSize: 13 }}>{sortLabels[sortBy]}</span>
             <ChevronRight size={10} className="rotate-90" style={{ color: "var(--gf-muted)", opacity: 0.7 }} />
           </button>
           {showSortMenu && (

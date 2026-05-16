@@ -1667,8 +1667,7 @@ function TopPillNav({
             className="shrink-0"
           >
             <span
-              style={{ fontFamily: "'Inter Tight', system-ui, sans-serif" }}
-              className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1]"
+              className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
             >
               GOODFILM
             </span>
@@ -1684,7 +1683,6 @@ function TopPillNav({
                   onClick={() => { setActiveTab(item.key); setIsSearchOpen(false); setSearch(""); }}
                   whileTap={{ scale: 0.97 }}
                   className="relative px-[18px] py-[9px] text-[14px] transition-colors"
-                  style={{ fontFamily: "'Inter Tight', system-ui, sans-serif" }}
                 >
                   {active && (
                     <motion.div
@@ -1712,7 +1710,6 @@ function TopPillNav({
               whileTap={{ scale: 0.97 }}
               onClick={() => { setActiveTab("lists"); setIsSearchOpen(false); setSearch(""); }}
               className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1]"
-              style={{ fontFamily: "'Inter Tight', system-ui, sans-serif" }}
               aria-label="Library"
             >
               <Heart size={16} strokeWidth={1.8} />
@@ -2279,7 +2276,7 @@ function Hero({
             transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.5, delay: 0.06 }}
             className="mb-1 line-clamp-2 leading-[0.95] uppercase tracking-wide"
             style={{
-              fontFamily: "'Creepster', 'Bebas Neue', 'Impact', cursive",
+              fontFamily: "'Cormorant Garamond', Georgia, serif",
               fontSize: "clamp(36px, 5.5vw, 76px)",
               color: theme.accent,
               textShadow: `0 0 48px ${theme.accent}50, 0 3px 10px rgba(0,0,0,.95)`,

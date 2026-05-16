@@ -8,11 +8,10 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display:  ['Syne', 'system-ui', 'sans-serif'],
-        body:     ['Plus Jakarta Sans', 'DM Sans', 'system-ui', 'sans-serif'],
-        serif:    ['Instrument Serif', 'Georgia', 'serif'],
-        fraunces: ["'Fraunces'", 'Georgia', 'serif'],
-        mono:     ["'JetBrains Mono'", 'ui-monospace', 'monospace'],
+        display: ["'Cormorant Garamond'", 'Georgia', 'serif'],
+        body:    ["'Bricolage Grotesque'", 'system-ui', 'sans-serif'],
+        serif:   ["'Cormorant Garamond'", 'Georgia', 'serif'],
+        mono:    ["'JetBrains Mono'", 'ui-monospace', 'monospace'],
       },
       keyframes: {
         shimmer: {
