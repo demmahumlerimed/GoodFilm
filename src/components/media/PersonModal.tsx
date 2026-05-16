@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Film, Plus, RefreshCw, Star, User, X } from "lucide-react";
+import { Check, Film, Plus, RefreshCw, User, X } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { POSTER_BASE } from "../../config";
 import { tmdbFetch } from "../../services/tmdb";
@@ -311,51 +311,54 @@ export function PersonModal({
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.18, ease: "easeOut" }}
-                      className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 lg:grid-cols-6"
+                      className="flex flex-col divide-y divide-white/[0.04]"
                     >
-                      {sorted.map(credit => {
+                      {sorted.map((credit, i) => {
                         const mt: MediaType = credit.media_type === "tv" ? "tv" : "movie";
                         const dateStr = credit.release_date || credit.first_air_date || "";
                         const isUpcoming = Boolean(dateStr) && dateStr > today;
                         const roleLabel = dept === "cast" ? credit.character : credit.job;
 
                         return (
-                          <motion.div
+                          <motion.button
                             key={`${credit.id}-${credit.media_type}-${dept}`}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.97 }}
-                            transition={{ duration: 0.16, ease: "easeOut" }}
+                            initial={{ opacity: 0, x: -6 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ duration: 0.2, delay: Math.min(i * 0.025, 0.4), ease: [0.22, 1, 0.36, 1] }}
                             onClick={() => onOpenItem(credit as unknown as MediaItem, mt)}
-                            className="cursor-pointer group"
+                            className="group -mx-1 flex w-full cursor-pointer items-center gap-4 rounded px-1 py-3 text-left transition-colors duration-150 hover:bg-white/[0.03]"
                           >
-                            <div className="relative aspect-[2/3] overflow-hidden rounded-[11px] bg-white/[0.05] shadow-[0_4px_14px_rgba(0,0,0,0.5)] transition-shadow duration-200 group-hover:shadow-[0_8px_28px_rgba(239,180,63,0.12),0_8px_20px_rgba(0,0,0,0.65)]">
-                              {credit.poster_path
-                                ? <img src={`${POSTER_BASE}${credit.poster_path}`} alt={credit.title || credit.name}
-                                    loading="lazy" className="h-full w-full object-cover" />
-                                : <div className="flex h-full w-full items-center justify-center bg-white/[0.03]"><Film size={20} className="text-white/10" /></div>}
+                            {/* Year */}
+                            <span className="w-9 shrink-0 font-mono text-[11px] tabular-nums text-white/25">
+                              {dateStr.slice(0, 4) || "—"}
+                            </span>
 
-                              {(credit.vote_average ?? 0) > 0 && (
-                                <div className="absolute left-1.5 top-1.5 flex items-center gap-[3px] rounded-[4px] bg-[#f5c518] px-1.5 py-[2.5px] shadow-[0_1px_6px_rgba(0,0,0,0.55)]">
-                                  <Star size={6} className="fill-black text-black shrink-0" />
-                                  <span className="text-[8.5px] font-black text-black leading-none">{credit.vote_average!.toFixed(1)}</span>
-                                </div>
-                              )}
-
-                              {isUpcoming && (
-                                <div className="absolute right-1.5 top-1.5 rounded-[4px] border border-emerald-500/30 bg-emerald-500/16 px-1.5 py-[2.5px]">
-                                  <span className="text-[7.5px] font-bold text-emerald-400 uppercase leading-none tracking-wide">Soon</span>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="mt-[7px] px-0.5">
-                              <p className="truncate text-[11.5px] font-semibold leading-snug text-white/82">{credit.title || credit.name}</p>
-                              <p className="mt-[2px] text-[10px] text-white/28">{dateStr.slice(0, 4) || "—"}</p>
+                            {/* Title + role */}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-display italic text-[14px] leading-snug text-[var(--gf-cream)] transition-colors duration-150 group-hover:text-white">
+                                {credit.title || credit.name}
+                              </span>
                               {roleLabel && (
-                                <p className="mt-[1px] truncate text-[10px] italic text-white/20">{roleLabel}</p>
+                                <span className="hidden font-mono text-[10px] uppercase tracking-[0.08em] text-white/25 sm:inline">
+                                  {roleLabel}
+                                </span>
                               )}
-                            </div>
-                          </motion.div>
+                            </span>
+
+                            {/* Rating */}
+                            {(credit.vote_average ?? 0) > 0 && (
+                              <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--gf-amber)]">
+                                ★ {credit.vote_average!.toFixed(1)}
+                              </span>
+                            )}
+
+                            {/* Upcoming badge */}
+                            {isUpcoming && (
+                              <span className="shrink-0 rounded-[4px] border border-emerald-500/30 bg-emerald-500/16 px-1.5 py-[2.5px] font-mono text-[8px] uppercase tracking-wide text-emerald-400">
+                                Soon
+                              </span>
+                            )}
+                          </motion.button>
                         );
                       })}
                     </motion.div>

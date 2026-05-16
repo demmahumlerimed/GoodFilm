@@ -104,15 +104,15 @@ function NavButton({
         "relative flex flex-col items-center justify-center gap-[4px]",
         "min-w-[52px] rounded-[18px] px-2.5 py-2.5",
         "transition-colors duration-150",
-        active ? "bg-white/[0.09]" : "active:bg-white/[0.06]"
+        "active:bg-white/[0.06]"
       )}
     >
-      {/* Active indicator pill */}
+      {/* Active indicator — bottom amber underline (matches desktop nav) */}
       <AnimatePresence>
         {active && (
           <motion.span
             layoutId="mobile-nav-indicator"
-            className="absolute -top-px inset-x-2.5 h-[2.5px] rounded-full bg-[#e63946]"
+            className="absolute -bottom-px inset-x-2.5 h-[2px] rounded-full bg-[var(--gf-amber)]"
             initial={{ opacity: 0, scaleX: 0.4 }}
             animate={{ opacity: 1, scaleX: 1 }}
             exit={{ opacity: 0, scaleX: 0.4 }}
@@ -125,7 +125,7 @@ function NavButton({
       <span
         className={cn(
           "transition-colors duration-150",
-          active ? "text-[#e63946]" : "text-[#ede8de]/45"
+          active ? "text-[var(--gf-amber)]" : "text-[#ede8de]/45"
         )}
       >
         {icon}
@@ -135,7 +135,7 @@ function NavButton({
       <span
         className={cn(
           "text-[11px] font-semibold leading-none tracking-[-0.01em] transition-colors duration-150",
-          active ? "text-[#e63946]" : "text-[#ede8de]/42"
+          active ? "text-[var(--gf-amber)]" : "text-[#ede8de]/42"
         )}
       >
         {label}
