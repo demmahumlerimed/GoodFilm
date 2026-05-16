@@ -124,7 +124,7 @@ export function AuthModal({
   };
 
   const isLogin = mode === "login";
-  const inputClass = "flex items-center gap-3 rounded-[14px] border border-white/10 bg-white/[0.06] px-4 py-3.5 focus-within:border-[#e8a020]/50 focus-within:bg-white/[0.09] transition";
+  const inputClass = "flex items-center gap-3 border-b-2 border-white/12 py-3.5 transition-colors duration-200 focus-within:border-[var(--gf-amber)]";
   const panel = AUTH_PANELS[isLogin ? "login" : "signup"];
 
   return (
@@ -158,10 +158,10 @@ export function AuthModal({
               </div>
 
               <div className="mb-7">
-                <h2 className="text-[26px] font-black tracking-[-0.04em] text-white">
+                <h2 className="font-display italic text-[28px] leading-[1.1] tracking-tight text-white sm:text-[32px]">
                   {isLogin ? "Welcome back" : "Create account"}
                 </h2>
-                <p className="mt-1 text-[13px] text-white/40">
+                <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.1em] text-white/30">
                   {isLogin ? "Sign in to sync your list across devices" : "Join GoodFilm and start tracking films"}
                 </p>
               </div>
@@ -169,7 +169,7 @@ export function AuthModal({
               <div className="space-y-3.5">
                 {!isLogin && (
                   <div>
-                    <div className="mb-1.5 text-[12px] font-semibold text-white/50">Username</div>
+                    <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-white/30">Username</div>
                     <div className={inputClass}>
                       <User size={15} className="shrink-0 text-white/25" />
                       <input value={username} onChange={e => setUsername(e.target.value)}
@@ -206,7 +206,7 @@ export function AuthModal({
 
                 {!isLogin && (
                   <div>
-                    <div className="mb-1.5 text-[12px] font-semibold text-white/50">Confirm Password</div>
+                    <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-white/30">Confirm Password</div>
                     <div className={inputClass}>
                       <Lock size={15} className="shrink-0 text-white/25" />
                       <input type={showConfirm ? "text" : "password"} value={confirmPassword}
