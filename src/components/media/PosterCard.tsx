@@ -25,7 +25,7 @@ export function SectionHeading({ title }: { title: string }) {
           className="mb-[5px] h-[1.5px] w-7 origin-left bg-gradient-to-r from-[#e63946] to-[#e63946]/0"
         />
         {/* Design-spell: word-by-word cinematic reveal */}
-        <h2 className="flex flex-wrap items-baseline gap-x-[0.25em] text-[15px] font-black leading-none uppercase text-white" style={{ fontFamily: "'Big Shoulders Display', sans-serif", letterSpacing: "0.08em" }}>
+        <h2 className="flex flex-wrap items-baseline gap-x-[0.25em] text-[15px] font-black leading-none uppercase text-white font-body" style={{ letterSpacing: "0.08em" }}>
           {title.split(" ").map((word, i) => (
             <motion.span
               key={i}
