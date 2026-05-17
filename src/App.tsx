@@ -7484,14 +7484,28 @@ const openWatch = useCallback((payload: {
                   {moviesFiltered.length === 0 ? (
                     <EmptyState title="No films found" body={moviesSearch ? `Try a different search term` : "Check back soon"} />
                   ) : moviesView === "grid" ? (
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-                      {moviesFiltered.slice(0, IS_MOBILE ? 20 : 60).map((item) => {
+                    <div
+                      className="grid gap-2.5"
+                      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(155px, 1fr))", gridAutoFlow: "dense" }}
+                    >
+                      {moviesFiltered.slice(0, IS_MOBILE ? 20 : 60).map((item, idx) => {
                         const type: MediaType = "movie";
                         const k = keyFor({ id: item.id, mediaType: type });
+                        const isFeatured = !IS_MOBILE && idx % 5 === 4 && Boolean(item.backdrop_path);
+                        const imgSrc = isFeatured && item.backdrop_path
+                          ? `${BACKDROP_BASE}${item.backdrop_path}`
+                          : item.poster_path ? `${POSTER_BASE}${item.poster_path}` : null;
                         return (
-                          <div key={k} className="group relative aspect-[2/3] cursor-pointer overflow-hidden rounded-[12px] bg-white/[0.04]" onClick={() => openDetail(item, type)}>
-                            {item.poster_path ? (
-                              <img src={`${POSTER_BASE}${item.poster_path}`} alt={getTitle(item)} loading="lazy"
+                          <div
+                            key={k}
+                            className={cn(
+                              "group relative cursor-pointer overflow-hidden rounded-[12px] bg-white/[0.04]",
+                              isFeatured ? "col-span-2 aspect-[16/9]" : "aspect-[2/3]"
+                            )}
+                            onClick={() => openDetail(item, type)}
+                          >
+                            {imgSrc ? (
+                              <img src={imgSrc} alt={getTitle(item)} loading="lazy"
                                 className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.06]" />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center bg-white/[0.03]">
