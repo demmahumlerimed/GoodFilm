@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, Play } from "lucide-react";
+import { ChevronDown, ChevronLeft, Play, RefreshCw } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { SERVERS, type ServerKey } from "../../constants/servers";
 import { tmdbFetch } from "../../services/tmdb";
@@ -160,6 +160,8 @@ export function MobileWatchPage({
     setIframeLoading(true);
   }, []);
 
+  const [serverMenuOpen, setServerMenuOpen] = useState(false);
+
   const reload = useCallback(() => {
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
@@ -201,24 +203,106 @@ export function MobileWatchPage({
             </button>
 
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] font-bold leading-tight text-white">
+              <p className="truncate font-display italic text-[15px] leading-tight text-white">
                 {payload.title}
               </p>
               {isTV && (
-                <p className="mt-0.5 text-[12px] font-semibold text-[#e8a020]/80">
+                <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#e8a020]/70">
                   S{localSeason} · E{localEpisode}
                   {currentEp ? ` — ${currentEp.name}` : ""}
                 </p>
               )}
             </div>
 
+            {/* Server picker trigger */}
+            <button
+              onClick={() => setServerMenuOpen((v) => !v)}
+              className={cn(
+                "shrink-0 flex items-center gap-1 rounded-[10px] border px-2.5 py-2 transition",
+                serverMenuOpen
+                  ? "border-[#e8a020]/35 bg-[#e8a020]/10"
+                  : "border-white/[0.08] bg-white/[0.04] active:bg-white/[0.08]"
+              )}
+              aria-label="Switch source"
+            >
+              <span className={cn(
+                "font-mono text-[10px] uppercase tracking-[0.1em]",
+                serverMenuOpen ? "text-[#e8a020]/80" : "text-white/45"
+              )}>
+                {SHORT_LABEL[selectedServer] ?? selectedServer}
+              </span>
+              <ChevronDown
+                size={11}
+                className={cn(
+                  "transition-transform duration-200",
+                  serverMenuOpen ? "rotate-180 text-[#e8a020]/60" : "text-white/30"
+                )}
+              />
+            </button>
+
             <button
               onClick={reload}
-              className="shrink-0 rounded-[10px] px-3.5 py-2.5 text-[13px] font-semibold text-white/40 active:text-white/80 active:bg-white/[0.06] transition"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/40 transition active:bg-white/[0.06] active:text-white/70"
+              aria-label="Reload"
             >
-              Reload
+              <RefreshCw size={14} />
             </button>
           </div>
+
+          {/* ── Server panel (collapsible, below header) ────────────────── */}
+          <AnimatePresence>
+            {serverMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden border-b border-white/[0.05] bg-[#0a0b10]/98"
+              >
+                <div className="px-4 py-3">
+                  <p className="mb-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-white/25">
+                    Source
+                  </p>
+                  <div
+                    className="flex gap-2 overflow-x-auto pb-1"
+                    style={{ scrollbarWidth: "none" } as React.CSSProperties}
+                  >
+                    {SERVERS.map((srv) => {
+                      const active = srv.key === selectedServer;
+                      const tag = SERVER_TAG[srv.key];
+                      return (
+                        <button
+                          key={srv.key}
+                          onClick={() => { pickServer(srv.key); setServerMenuOpen(false); }}
+                          className={cn(
+                            "shrink-0 flex flex-col items-start rounded-[10px] border px-3 py-2 transition",
+                            active
+                              ? "border-[#e8a020]/40 bg-[#e8a020]/10"
+                              : "border-white/[0.07] bg-white/[0.03] active:bg-white/[0.07]"
+                          )}
+                        >
+                          <span className={cn(
+                            "text-[12px] font-semibold",
+                            active ? "text-[#e8a020]" : "text-white/55"
+                          )}>
+                            {SHORT_LABEL[srv.key] ?? srv.label}
+                          </span>
+                          {tag && (
+                            <span className={cn(
+                              "mt-0.5 font-mono text-[9px] uppercase tracking-[0.08em]",
+                              active ? "text-[#e8a020]/60" : "text-white/28"
+                            )}>
+                              {tag}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* ── Player ──────────────────────────────────────────────────── */}
           {/* position:relative + aspect-ratio keeps iframe in normal flow.
@@ -265,54 +349,11 @@ export function MobileWatchPage({
             />
           </div>
 
-          {/* ── Source picker ───────────────────────────────────────────── */}
-          <div className="px-4 pt-5 pb-1">
-            <p className="mb-2.5 text-[12px] font-semibold text-white/40 tracking-[-0.01em]">
-              Source
-            </p>
-            <div
-              className="flex gap-2 overflow-x-auto pb-1"
-              style={{ scrollbarWidth: "none" } as React.CSSProperties}
-            >
-              {SERVERS.map((server) => {
-                const active = server.key === selectedServer;
-                const tag = SERVER_TAG[server.key];
-                return (
-                  <button
-                    key={server.key}
-                    onClick={() => pickServer(server.key)}
-                    className={cn(
-                      "shrink-0 flex flex-col items-start rounded-[12px] border px-3.5 py-2.5 transition",
-                      active
-                        ? "border-[#e8a020]/40 bg-[#e8a020]/12"
-                        : "border-white/[0.08] bg-white/[0.04] active:bg-white/[0.08]"
-                    )}
-                  >
-                    <span className={cn(
-                      "text-[13px] font-semibold",
-                      active ? "text-[#e8a020]" : "text-white/60"
-                    )}>
-                      {SHORT_LABEL[server.key] ?? server.label}
-                    </span>
-                    {tag && (
-                      <span className={cn(
-                        "mt-0.5 text-[11px] font-bold tracking-wide",
-                        active ? "text-[#e8a020]/70" : "text-white/35"
-                      )}>
-                        {tag}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Open in browser */}
-          <div className="px-4 pt-1 pb-4">
+          <div className="px-4 pt-3 pb-2">
             <button
               onClick={() => Object.assign(document.createElement("a"), { href: currentUrl, target: "_blank", rel: "noopener noreferrer" }).click()}
-              className="py-1.5 text-[12px] text-white/30 active:text-white/60 transition"
+              className="font-mono text-[10px] uppercase tracking-[0.1em] text-white/25 transition active:text-white/55"
             >
               Open in browser ↗
             </button>
@@ -324,7 +365,7 @@ export function MobileWatchPage({
               {/* Season tabs */}
               {totalSeasons > 1 && (
                 <div className="mb-5">
-                  <p className="mb-2.5 text-[12px] font-semibold text-white/40 tracking-[-0.01em]">
+                  <p className="mb-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-white/25">
                     Season
                   </p>
                   <div
@@ -350,7 +391,7 @@ export function MobileWatchPage({
               )}
 
               {/* Episode rows */}
-              <p className="mb-2.5 text-[12px] font-semibold text-white/40 tracking-[-0.01em]">
+              <p className="mb-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-white/25">
                 Episodes
               </p>
 
@@ -401,8 +442,8 @@ export function MobileWatchPage({
                         {/* Title + runtime */}
                         <div className="min-w-0 flex-1">
                           <p className={cn(
-                            "text-[12px] font-bold tracking-[-0.01em]",
-                            active ? "text-[#e8a020]" : "text-white/40"
+                            "font-mono text-[10px] uppercase tracking-[0.1em]",
+                            active ? "text-[#e8a020]" : "text-white/35"
                           )}>
                             E{ep.episode_number}
                           </p>
