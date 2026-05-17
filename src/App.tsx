@@ -2652,11 +2652,16 @@ const Rail = React.memo(function Rail({
   };
 
   return (
-    <section className="mb-8 md:mb-12">
+    <motion.section
+      className="mb-8 md:mb-12"
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mb-4 flex items-center gap-3">
-        <div className="h-4 w-[3px] rounded-sm bg-gradient-to-b from-[#e8a020] to-[#c97a0a]" />
-        <h3 className="text-[14px] font-bold uppercase tracking-[0.06em] text-white md:text-[16px]">{title}</h3>
-        <div className="h-px flex-1 bg-white/5" />
+        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">{title}</h3>
+        <div className="h-px flex-1 bg-white/[0.05]" />
       </div>
 
       <div className="relative">
@@ -2700,7 +2705,7 @@ const Rail = React.memo(function Rail({
           })}
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 });
 
@@ -2915,11 +2920,16 @@ function ContentRow({
   if (!items.length) return null;
 
   return (
-    <section className="mb-10 md:mb-14">
+    <motion.section
+      className="mb-10 md:mb-14"
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mb-4 flex items-center gap-3">
-        <div className="h-4 w-[3px] rounded-sm bg-gradient-to-b from-[#e8a020] to-[#c97a0a]" />
-        <h3 className="text-[14px] font-bold uppercase tracking-[0.06em] text-white md:text-[16px]">{title}</h3>
-        <div className="h-px flex-1 bg-white/5" />
+        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">{title}</h3>
+        <div className="h-px flex-1 bg-white/[0.05]" />
       </div>
 
       <div className="relative">
@@ -2955,7 +2965,7 @@ function ContentRow({
           )}
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
 function Grid({
@@ -7192,9 +7202,8 @@ const openWatch = useCallback((payload: {
                   {tonightPick && (
                     <section className="mb-10">
                       <div className="mb-4 flex items-center gap-3">
-                        <div className="h-4 w-[3px] rounded-sm bg-gradient-to-b from-[#e8a020] to-[#c97a0a]" />
-                        <h3 className="text-[14px] font-bold uppercase tracking-[0.06em] text-white md:text-[16px]">Tonight's Pick</h3>
-                        <div className="h-px flex-1 bg-white/5" />
+                        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">Tonight's Pick</h3>
+                        <div className="h-px flex-1 bg-white/[0.05]" />
                       </div>
                       <div className="relative overflow-hidden rounded-[18px] border border-white/8 bg-[#0d0f14]">
                         {/* Ambient backdrop */}
