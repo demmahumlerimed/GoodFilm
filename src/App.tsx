@@ -1291,8 +1291,8 @@ function GoodFilmFooter() {
 
           {/* Brand col */}
           <motion.div
-            initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }} transition={{ duration: 0.5 }}
+            initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
             className="col-span-2 md:col-span-1">
             <div className="flex items-center gap-2.5 mb-4">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8a020]">
@@ -1311,8 +1311,8 @@ function GoodFilmFooter() {
           {/* Link cols */}
           {footerCols.map((col, idx) => (
             <motion.div key={col.label}
-              initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }} transition={{ duration: 0.5, delay: 0.08 * (idx + 1) }}>
+              initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.08 * (idx + 1) }}>
               <h4 className="mb-4 text-[10px] font-black uppercase tracking-[0.16em] text-white/40">{col.label}</h4>
               <ul className="space-y-2.5">
                 {col.links.map(link => (
@@ -1334,8 +1334,8 @@ function GoodFilmFooter() {
 
         {/* Bottom bar */}
         <motion.div
-          initial={{ opacity: 0 }} whileInView={{ opacity: 1 }}
-          viewport={{ once: true }} transition={{ duration: 0.5, delay: 0.4 }}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+          transition={{ duration: 0.5, delay: 0.4 }}
           className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-white/6 pt-6 sm:mt-12 sm:flex-row sm:pt-8 sm:gap-4">
           <p className="text-[11px] text-white/25">Powered by TMDB · IMDb · OMDb</p>
           <div className="flex items-center gap-4">
@@ -2655,8 +2655,7 @@ const Rail = React.memo(function Rail({
     <motion.section
       className="mb-8 md:mb-12"
       initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="mb-4 flex items-center gap-3">
@@ -2728,28 +2727,7 @@ function StreamingMediaCard({
   item: StreamingRowItem;
   onOpen: (item: StreamingRowItem) => void;
 }) {
-  const [glowColor, setGlowColor] = useState("rgba(239,180,63,0.0)");
   const [hovered, setHovered] = useState(false);
-
-  useEffect(() => {
-    if (!item.image) return;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = `${BACKDROP_BASE}${item.image}`;
-    img.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 4; canvas.height = 4;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 4, 4);
-        const d = ctx.getImageData(0, 0, 4, 4).data;
-        let r = 0, g = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; n++; }
-        if (n) setGlowColor(`rgba(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)},0.5)`);
-      } catch {}
-    };
-  }, [item.image]);
 
   return (
     <motion.div
@@ -2757,12 +2735,12 @@ function StreamingMediaCard({
       onHoverEnd={() => setHovered(false)}
       className="relative w-[200px] min-w-[200px] md:w-[280px] md:min-w-[280px] lg:w-[340px] lg:min-w-[340px] snap-start"
     >
-      {/* Color glow */}
+      {/* Amber glow */}
       <motion.div
         animate={{ opacity: hovered ? 1 : 0 }}
         transition={{ duration: 0.3 }}
         className="absolute -inset-2 -z-10 rounded-[20px] blur-xl"
-        style={{ background: glowColor }}
+        style={{ background: "rgba(232,160,32,0.15)" }}
       />
       <motion.button
         whileHover={{ y: -5, scale: 1.02 }}
@@ -2813,28 +2791,7 @@ function ContinueWatchingCard({
   onRemove: (item: StreamingRowItem) => void;
 }) {
   const progress = Math.max(0, Math.min(100, item.progress || 0));
-  const [glowColor, setGlowColor] = useState("rgba(239,180,63,0.0)");
   const [hovered, setHovered] = useState(false);
-
-  useEffect(() => {
-    if (!item.image) return;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = `${BACKDROP_BASE}${item.image}`;
-    img.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 4; canvas.height = 4;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 4, 4);
-        const d = ctx.getImageData(0, 0, 4, 4).data;
-        let r = 0, g = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; n++; }
-        if (n) setGlowColor(`rgba(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)},0.5)`);
-      } catch {}
-    };
-  }, [item.image]);
 
   return (
     <motion.div
@@ -2842,12 +2799,12 @@ function ContinueWatchingCard({
       onHoverEnd={() => setHovered(false)}
       className="relative w-[200px] min-w-[200px] md:w-[280px] md:min-w-[280px] lg:w-[340px] lg:min-w-[340px] snap-start"
     >
-      {/* Color glow */}
+      {/* Amber glow */}
       <motion.div
         animate={{ opacity: hovered ? 1 : 0 }}
         transition={{ duration: 0.3 }}
         className="absolute -inset-2 -z-10 rounded-[20px] blur-xl"
-        style={{ background: glowColor }}
+        style={{ background: "rgba(232,160,32,0.15)" }}
       />
       <motion.div
         whileHover={{ y: -5, scale: 1.02 }}
@@ -2923,8 +2880,7 @@ function ContentRow({
     <motion.section
       className="mb-10 md:mb-14"
       initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="mb-4 flex items-center gap-3">
