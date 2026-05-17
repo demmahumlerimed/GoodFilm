@@ -671,24 +671,22 @@ function ProfilePage({
 
         {/* Info below avatar */}
         <div className="flex flex-col items-center pb-6 pt-[52px] text-center px-4 sm:pb-7 sm:pt-[68px] sm:px-6">
-          <h1 className="text-[19px] font-black tracking-[-0.03em] text-white sm:text-[22px]">{profile.username}</h1>
-          <p className="mt-0.5 text-[11px] text-white/35">Member since {formatProfileDate(profile.memberSince)}</p>
+          <h1 className="font-display italic text-[22px] leading-tight tracking-tight text-white sm:text-[26px]">{profile.username}</h1>
+          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/30">Member since {formatProfileDate(profile.memberSince)}</p>
           {profile.bio && <p className="mt-2 max-w-[400px] text-[12px] leading-relaxed text-white/45">{profile.bio}</p>}
 
-          {/* Stats */}
-          <div className="mt-4 flex flex-wrap items-stretch divide-x divide-white/8 rounded-[14px] border border-white/8 bg-white/[0.025] sm:mt-5 sm:flex-nowrap">
-            {[
-              { v: totalWatched,   l: "Watched",   c: "text-emerald-400" },
-              { v: totalWatchlist, l: "Watchlist",  c: "text-blue-400" },
-              { v: totalRated,     l: "Rated",      c: "text-[#e8a020]" },
-              ...(avgRating ? [{ v: avgRating, l: "Avg ★", c: "text-purple-400" }] : []),
-            ].map(({ v, l, c }) => (
-              <div key={l} className="flex flex-col items-center px-5 py-3">
-                <div className={cn("text-[18px] font-black leading-none sm:text-[20px]", c)}>{v}</div>
-                <div className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-white/35">{l}</div>
-              </div>
-            ))}
-          </div>
+          {/* Stats — single editorial sentence instead of hero metric grid */}
+          {(totalWatched > 0 || totalWatchlist > 0 || totalRated > 0) && (
+            <p className="mt-4 max-w-[380px] text-[13px] leading-relaxed text-white/38">
+              {[
+                totalWatched > 0 && `Logged ${totalWatched} film${totalWatched !== 1 ? "s" : ""}`,
+                totalWatchlist > 0 && `${totalWatchlist} on watchlist`,
+                totalRated > 0 && `${totalRated} rated`,
+                avgRating && `avg ★${avgRating}`,
+              ].filter(Boolean).join(" · ")}
+              {profile.memberSince ? ` since ${formatProfileDate(profile.memberSince)}` : ""}
+            </p>
+          )}
 
           {/* Action buttons */}
           <div className="mt-4 flex items-center gap-2.5">
