@@ -25,6 +25,8 @@ mnt/
 
 # Local Claude Code settings (permissions, not for sharing)
 .claude/settings.local.json
+.claude/settings.json
+.claude/launch.json
 .claude/worktrees/
 
 # Claude-flow framework boilerplate (not app code)
@@ -35,6 +37,11 @@ mnt/
 .claude-flow/
 .claudeignore
 .mcp.json
+
+# Internal planning docs (not app code)
+docs/
+CONTRIBUTING.md
+GoodFilm_Blueprint.md
 
 # Design reference docs (not part of the app)
 design-md/
