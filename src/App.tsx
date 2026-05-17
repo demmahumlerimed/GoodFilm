@@ -2444,8 +2444,8 @@ function Hero({
 function SectionHeading({ title }: { title: string }) {
   return (
     <div className="mb-5 flex items-center gap-3">
-      <div className="h-5 w-[3px] rounded-full bg-gradient-to-b from-[#e8a020] to-[#c97a0a]" />
-      <h2 className="text-[18px] font-bold tracking-[-0.02em] text-white">{title}</h2>
+      <h2 className="font-display italic text-[18px] text-white/70">{title}</h2>
+      <div className="h-px flex-1 bg-white/[0.05]" />
     </div>
   );
 }
@@ -7595,8 +7595,7 @@ const openWatch = useCallback((payload: {
                   {moviesGenre === "all" && !moviesSearch && (
                     <div className="mt-12">
                       <div className="mb-6 flex items-center gap-3">
-                        <div className="h-4 w-[3px] rounded-sm bg-gradient-to-b from-[#e8a020]/50 to-[#c97a0a]/30" />
-                        <span className="text-[12px] font-semibold uppercase tracking-[0.1em] text-white/25">Browse by category</span>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/25">Browse by category</span>
                         <div className="h-px flex-1 bg-white/[0.04]" />
                       </div>
                       {movieRows.slice(5).map((row) => (
@@ -7717,8 +7716,7 @@ const openWatch = useCallback((payload: {
                   {tvWatchlist.length > 0 && (
                     <section className="mb-10">
                       <div className="mb-4 flex items-center gap-3">
-                        <div className="h-4 w-[3px] rounded-sm bg-gradient-to-b from-[#e8a020] to-[#c97a0a]" />
-                        <h3 className="text-[14px] font-bold uppercase tracking-[0.06em] text-white md:text-[16px]">Start Watching</h3>
+                        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">Start Watching</h3>
                         <span className="rounded-full bg-[#e8a020]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#e8a020]">{tvWatchlist.length}</span>
                         <div className="h-px flex-1 bg-white/5" />
                       </div>
@@ -7765,8 +7763,7 @@ const openWatch = useCallback((payload: {
                   {tvWaiting.length > 0 && (
                     <section className="mb-10">
                       <div className="mb-4 flex items-center gap-3">
-                        <div className="h-4 w-[3px] rounded-sm bg-gradient-to-b from-amber-400 to-amber-600" />
-                        <h3 className="text-[14px] font-bold uppercase tracking-[0.06em] text-white md:text-[16px]">Waiting to Air</h3>
+                        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">Waiting to Air</h3>
                         <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-400">{tvWaiting.length}</span>
                         <div className="h-px flex-1 bg-white/5" />
                       </div>
