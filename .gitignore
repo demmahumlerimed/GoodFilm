@@ -27,9 +27,17 @@ mnt/
 .claude/settings.local.json
 .claude/worktrees/
 
-# Runtime metrics (auto-generated, not source)
-.claude-flow/metrics/
-.claude/skills/skill-builder/.claude-flow/
+# Claude-flow framework boilerplate (not app code)
+.claude/agents/
+.claude/commands/
+.claude/helpers/
+.claude/skills/
+.claude-flow/
+.claudeignore
+.mcp.json
 
 # Design reference docs (not part of the app)
 design-md/
+
+# Temp / junk
+0
