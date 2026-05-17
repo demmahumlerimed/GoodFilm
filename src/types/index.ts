@@ -153,6 +153,8 @@ export type MovieWatchEntry = {
   title: string;
   startedAt: number;       // Unix ms — first time opened
   lastWatchedAt: number;   // Unix ms — most recent open
+  posterPath?: string | null;
+  backdropPath?: string | null;
 };
 
 export type FollowedPerson = {

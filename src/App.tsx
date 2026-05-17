@@ -4282,7 +4282,7 @@ function DetailModal({
   onToggleSimilarWatched: (item: MediaItem, mediaType: MediaType) => void;
   similarWatchlistKeys: Set<string>; similarWatchedKeys: Set<string>;
   ratingsMap: Record<string, number>; appLanguage: AppLanguage;
-  onOpenWatch: (payload: { url: string; title: string; mediaType: MediaType; tmdbId?: number; season?: number; episode?: number }) => void;
+  onOpenWatch: (payload: { url: string; title: string; mediaType: MediaType; tmdbId?: number; season?: number; episode?: number; posterPath?: string | null; backdropPath?: string | null }) => void;
   onSaveNote: (key: string, note: string) => void; userNote?: string;
   followedPeople?: import("./types").FollowedPerson[];
   onToggleFollowPerson?: (person: import("./types").FollowedPerson) => void;
@@ -4685,7 +4685,7 @@ function DetailModal({
           onWatchNow={() =>
             mediaType === "tv"
               ? setEpisodesQuickPickOpen(true)
-              : onOpenWatch({ url: "", title, mediaType, tmdbId: resolvedTmdbId || undefined })
+              : onOpenWatch({ url: "", title, mediaType, tmdbId: resolvedTmdbId || undefined, posterPath, backdropPath })
           }
           onToggleWatchlist={() => canSaveToLibrary && onToggleWatchlist(buildEnrichedItem())}
           onToggleWatched={() => canSaveToLibrary && onToggleWatched(buildEnrichedItem())}
@@ -4721,7 +4721,7 @@ function DetailModal({
               const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || "111movies"; } catch { return "111movies"; } })();
               const server = SERVERS.find(s => s.key === serverKey) ?? SERVERS[0];
               const url = server.buildUrl({ type: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
-              onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
+              onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number, posterPath, backdropPath });
             }}
           />
         )}
@@ -4793,7 +4793,7 @@ function DetailModal({
                         </div>
                       ) : canWatch ? (
                         <button
-                          onClick={() => mediaType === "tv" ? setEpisodesQuickPickOpen(true) : onOpenWatch({ url: "", title, mediaType, tmdbId: resolvedTmdbId || undefined })}
+                          onClick={() => mediaType === "tv" ? setEpisodesQuickPickOpen(true) : onOpenWatch({ url: "", title, mediaType, tmdbId: resolvedTmdbId || undefined, posterPath, backdropPath })}
                           className="group inline-flex h-11 items-center gap-2.5 rounded-lg bg-[#e50914] px-6 text-[14px] font-bold uppercase tracking-wider text-white shadow-[0_8px_30px_rgba(229,9,20,0.35)] transition-all hover:bg-[#f40612] hover:shadow-[0_8px_40px_rgba(229,9,20,0.5)] active:scale-95 sm:h-12 sm:px-8 sm:text-[15px]">
                           <Play size={16} className="fill-white transition-transform group-hover:scale-110" />
                           Watch Now
@@ -4955,7 +4955,7 @@ function DetailModal({
                   const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || "111movies"; } catch { return "111movies"; } })();
                   const server = SERVERS.find(s => s.key === serverKey) ?? SERVERS[0];
                   const url = server.buildUrl({ type: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
-                  onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
+                  onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number, posterPath, backdropPath });
                 };
                 return (
                   <motion.div key="episodes" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
@@ -5235,7 +5235,7 @@ function DetailModal({
             const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || "111movies"; } catch { return "111movies"; } })();
             const server = SERVERS.find(s => s.key === serverKey) ?? SERVERS[0];
             const url = server.buildUrl({ type: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
-            onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
+            onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number, posterPath, backdropPath });
           }}
         />
       )}
@@ -5401,7 +5401,7 @@ export default function GoodFilmApp() {
 
   const [selectedItem, setSelectedItem] = useState<MediaItem | LibraryItem | null>(null);
   const [selectedType, setSelectedType] = useState<MediaType | null>(null);
-  const [watchPayload, setWatchPayload] = useState<{ url: string; title: string; mediaType: MediaType; tmdbId?: number; season?: number; episode?: number } | null>(null);
+  const [watchPayload, setWatchPayload] = useState<{ url: string; title: string; mediaType: MediaType; tmdbId?: number; season?: number; episode?: number; posterPath?: string | null; backdropPath?: string | null } | null>(null);
 
   const [homeError, setHomeError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
@@ -5873,8 +5873,8 @@ export default function GoodFilmApp() {
           ? ("mediaType" in source
               ? (source.backdropPath || source.posterPath)
               : (source.backdrop_path || source.poster_path || null))
-          : null;
-        if (!image) return null; // skip movies with no poster/backdrop
+          : (entry.backdropPath || entry.posterPath || null);
+        if (!image && !entry.title) return null; // skip only when both image and title are missing
 
         const displayTitle = source
           ? ("mediaType" in source ? source.title : getTitle(source))
@@ -6396,6 +6396,8 @@ const openWatch = useCallback((payload: {
   tmdbId?: number;
   season?: number;
   episode?: number;
+  posterPath?: string | null;
+  backdropPath?: string | null;
 }) => {
   setWatchPayload(payload);
   // Track movie opens for the Continue Watching rail.
@@ -6414,21 +6416,39 @@ const openWatch = useCallback((payload: {
             title: payload.title,
             startedAt: existing?.startedAt ?? Date.now(),
             lastWatchedAt: Date.now(),
+            posterPath: payload.posterPath ?? existing?.posterPath ?? null,
+            backdropPath: payload.backdropPath ?? existing?.backdropPath ?? null,
           },
         },
       };
     });
   }
-  // Update lastWatchedAt for TV shows too
+  // Update lastWatchedAt for TV shows — create skeleton entry on first play
   if (payload.mediaType === "tv" && payload.tmdbId) {
     const key = String(payload.tmdbId);
     setLibrary((prev) => {
-      if (!prev.watching[key]) return prev;
+      const existing = prev.watching[key];
+      if (existing) {
+        return {
+          ...prev,
+          watching: {
+            ...prev.watching,
+            [key]: { ...existing, lastWatchedAt: Date.now() },
+          },
+        };
+      }
+      // First time playing this show — create skeleton so it appears in Continue Watching immediately.
       return {
         ...prev,
         watching: {
           ...prev.watching,
-          [key]: { ...prev.watching[key], lastWatchedAt: Date.now() },
+          [key]: {
+            season: payload.season || 1,
+            episodeFilter: "all",
+            selectedEpisodeBySeason: payload.episode ? { [String(payload.season || 1)]: payload.episode } : {},
+            watchedEpisodesBySeason: {},
+            lastWatchedAt: Date.now(),
+          },
         },
       };
     });
