@@ -4204,7 +4204,10 @@ function EpisodesQuickPickModal({
                       ))}
                     </div>
                     <div className="flex items-center gap-1.5 ml-auto">
-                      <button onClick={() => markSeasonComplete(item.id, selectedSeason, episodes.map((ep) => ep.episode_number))} className="rounded-lg border border-white/8 px-3 py-2 text-[11px] font-medium text-white/30 transition hover:border-white/15 hover:text-white/55">Complete</button>
+                      {savedSelectedEpisode > 1 && (
+                        <button onClick={() => markEpisodesUpTo(item.id, selectedSeason, savedSelectedEpisode)} className="rounded-lg border border-white/8 px-3 py-2 text-[11px] font-medium text-white/30 transition hover:border-white/15 hover:text-white/55">Mark Previous</button>
+                      )}
+                      <button onClick={() => markSeasonComplete(item.id, selectedSeason, episodes.map((ep) => ep.episode_number))} className="rounded-lg border border-white/8 px-3 py-2 text-[11px] font-medium text-white/30 transition hover:border-white/15 hover:text-white/55">Mark All</button>
                       <button onClick={() => clearSeasonEpisodes(item.id, selectedSeason)} className="rounded-lg border border-white/6 px-3 py-2 text-[11px] font-medium text-white/20 transition hover:text-red-400/60">Reset</button>
                     </div>
                   </div>
@@ -5051,7 +5054,10 @@ function DetailModal({
                             ))}
                           </div>
                           <div className="flex items-center gap-1.5 ml-auto">
-                            <button onClick={() => markSeasonComplete(item.id, selectedSeason, episodes.map((ep) => ep.episode_number))} className="rounded-lg border border-white/8 bg-transparent px-3 py-2 text-[11px] font-medium text-white/35 transition hover:border-white/15 hover:text-white/60">Complete</button>
+                            {savedSelectedEpisode > 1 && (
+                              <button onClick={() => markEpisodesUpTo(item.id, selectedSeason, savedSelectedEpisode)} className="rounded-lg border border-white/8 bg-transparent px-3 py-2 text-[11px] font-medium text-white/35 transition hover:border-white/15 hover:text-white/60">Mark Previous</button>
+                            )}
+                            <button onClick={() => markSeasonComplete(item.id, selectedSeason, episodes.map((ep) => ep.episode_number))} className="rounded-lg border border-white/8 bg-transparent px-3 py-2 text-[11px] font-medium text-white/35 transition hover:border-white/15 hover:text-white/60">Mark All</button>
                             <button onClick={() => clearSeasonEpisodes(item.id, selectedSeason)} className="rounded-lg border border-white/6 bg-transparent px-3 py-2 text-[11px] font-medium text-white/20 transition hover:text-red-400/60">Reset</button>
                           </div>
                         </div>
@@ -5830,17 +5836,16 @@ export default function GoodFilmApp() {
 
         const season = progress.season || 1;
         const watchedEpisodes = progress.watchedEpisodesBySeason?.[String(season)] || [];
-        const currentEpisode = progress.selectedEpisodeBySeason?.[String(season)] || watchedEpisodes[watchedEpisodes.length - 1] || 1;
-        // Fix: use episode position as progress proxy (10-ep baseline) instead of
-        // watched-count * 12.5 which falsely maxes at 8 episodes and ignores episode position.
-        const progressPercent = Math.min(95, Math.max(8, ((currentEpisode - 1) / 10) * 100));
+        const lastWatched = watchedEpisodes.length > 0 ? watchedEpisodes.reduce((a, b) => Math.max(a, b), 0) : 0;
+        const nextEpisode = lastWatched > 0 ? lastWatched + 1 : (progress.selectedEpisodeBySeason?.[String(season)] || 1);
+        const progressPercent = Math.min(90, Math.max(5, (lastWatched / 10) * 100));
 
         return {
           id: source.id,
           mediaType: "tv" as MediaType,
           title: "mediaType" in source ? source.title : getTitle(source),
           image: "mediaType" in source ? (source.backdropPath || source.posterPath) : (source.backdrop_path || source.poster_path || null),
-          subtitle: `Season ${season} · Episode ${currentEpisode}`,
+          subtitle: `Season ${season} · Ep ${nextEpisode}`,
           progress: progressPercent,
           meta: watchedEpisodes.length > 0 ? `${watchedEpisodes.length} ep watched` : "Started",
           sourceItem: source as MediaItem | LibraryItem,
