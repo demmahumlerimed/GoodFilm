@@ -5536,6 +5536,13 @@ export default function GoodFilmApp() {
     }
   }, [library, currentUser?.id]);
 
+  // Re-hydrate when MediaDetail writes watched episodes directly to localStorage
+  useEffect(() => {
+    const handler = () => setLibrary(loadLibrary());
+    window.addEventListener("library-updated", handler);
+    return () => window.removeEventListener("library-updated", handler);
+  }, []);
+
   const refreshHomeData = useCallback(() => {
     Promise.all([
       tmdbFetch<{ results: MediaItem[] }>("/trending/movie/week"),

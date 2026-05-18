@@ -3,11 +3,11 @@ import { useParams, useNavigate, Link, NavLink } from "react-router-dom";
 import { Film, ArrowLeft, Star, Play, Plus, X, Cloud, ExternalLink, Eye, Home, Tv, Wand2, Search, Check, BookmarkCheck, Heart, Sparkles } from "lucide-react";
 import { fetchEnrichedMedia, type EnrichedMedia } from "../services/mediaEnrichment";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
-import type { MediaItem, MediaType, LibraryItem } from "../types";
+import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
 import { SERVERS, type ServerKey } from "../constants/servers";
 import { PersonModal } from "../components/media/PersonModal";
 import { loadLibrary, saveLibrary } from "../utils/storage";
-import { supabase } from "../services/supabase";
+import { supabase, uploadLibraryToCloud } from "../services/supabase";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -390,13 +390,15 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   const [personModalId, setPersonModalId] = useState<number | null>(null);
 
   // Auth state
-  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   useEffect(() => {
     supabase?.auth.getUser().then(({ data }) => {
-      setAuthEmail(data.user?.email ?? null);
+      const u = data.user;
+      setCloudUser(u ? { id: u.id, email: u.email ?? "", provider: "supabase" } : null);
     });
     const { data: sub } = supabase?.auth.onAuthStateChange((_e, session) => {
-      setAuthEmail(session?.user?.email ?? null);
+      const u = session?.user;
+      setCloudUser(u ? { id: u.id, email: u.email ?? "", provider: "supabase" } : null);
     }) ?? { data: null };
     return () => sub?.subscription.unsubscribe();
   }, []);
@@ -461,6 +463,21 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     saveLibrary(lib);
   }, [id, mediaType]);
 
+  const persistWatchedEps = useCallback((next: Record<string, number[]>) => {
+    if (!id) return;
+    const lib = loadLibrary();
+    if (!lib.watching[id]) {
+      lib.watching[id] = { season: selectedSeason, selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
+    }
+    lib.watching[id].watchedEpisodesBySeason = next;
+    lib.watching[id].lastWatchedAt = Date.now();
+    saveLibrary(lib);
+    window.dispatchEvent(new Event("library-updated"));
+    if (cloudUser) {
+      uploadLibraryToCloud(cloudUser, lib).catch(() => {});
+    }
+  }, [id, selectedSeason, cloudUser]);
+
   const toggleEpWatched = useCallback((season: number, ep: number) => {
     if (!id) return;
     setWatchedEps((prev) => {
@@ -468,16 +485,41 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
       const list = prev[key] ?? [];
       const updated = list.includes(ep) ? list.filter((e) => e !== ep) : [...list, ep];
       const next = { ...prev, [key]: updated };
-      const lib = loadLibrary();
-      if (!lib.watching[id]) {
-        lib.watching[id] = { season, selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      }
-      lib.watching[id].watchedEpisodesBySeason = next;
-      lib.watching[id].lastWatchedAt = Date.now();
-      saveLibrary(lib);
+      persistWatchedEps(next);
       return next;
     });
-  }, [id]);
+  }, [id, persistWatchedEps]);
+
+  const markPreviousWatched = useCallback((season: number, upToEp: number) => {
+    if (!id || upToEp <= 1) return;
+    setWatchedEps((prev) => {
+      const key = String(season);
+      const episodes = Array.from({ length: upToEp - 1 }, (_, i) => i + 1);
+      const next = { ...prev, [key]: episodes };
+      persistWatchedEps(next);
+      return next;
+    });
+  }, [id, persistWatchedEps]);
+
+  const markAllSeasonWatched = useCallback((season: number, totalEps: number) => {
+    if (!id) return;
+    setWatchedEps((prev) => {
+      const key = String(season);
+      const episodes = Array.from({ length: totalEps }, (_, i) => i + 1);
+      const next = { ...prev, [key]: episodes };
+      persistWatchedEps(next);
+      return next;
+    });
+  }, [id, persistWatchedEps]);
+
+  const resetSeasonWatched = useCallback((season: number) => {
+    if (!id) return;
+    setWatchedEps((prev) => {
+      const next = { ...prev, [String(season)]: [] };
+      persistWatchedEps(next);
+      return next;
+    });
+  }, [id, persistWatchedEps]);
 
   useEffect(() => {
     if (!id) return;
@@ -644,14 +686,14 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
             </Link>
 
             {/* Sign In / Profile */}
-            {authEmail ? (
+            {cloudUser ? (
               <Link
                 to="/?tab=profile"
                 className="h-9 w-9 inline-flex items-center justify-center rounded-full bg-[#e8a020] text-[13px] font-bold text-[#0a0807] transition-colors hover:brightness-110 uppercase shrink-0"
                 aria-label="Profile"
-                title={authEmail}
+                title={cloudUser.email}
               >
-                {authEmail[0]}
+                {cloudUser.email[0]}
               </Link>
             ) : (
               <Link
@@ -1004,8 +1046,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                 </div>
               )}
 
-              {/* Section label + watched count */}
-              <div className="flex items-baseline gap-5 mb-6">
+              {/* Section label + watched count + batch buttons */}
+              <div className="flex items-center flex-wrap gap-x-5 gap-y-3 mb-6">
                 <SectionHeading>
                   {totalSeasons > 1 ? `Season ${selectedSeason}` : "Episodes"}
                 </SectionHeading>
@@ -1022,6 +1064,36 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                     · Ep {selectedEpisode} playing
                   </span>
                 )}
+                <div className="flex items-center gap-2 ml-auto">
+                  {selectedEpisode && selectedEpisode > 1 && (
+                    <button
+                      onClick={() => markPreviousWatched(selectedSeason, selectedEpisode)}
+                      className="rounded-md px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95"
+                      style={{ background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.85)", border: "0.75px solid rgba(74,222,128,0.2)" }}
+                      title={`Mark episodes 1–${selectedEpisode - 1} as watched`}
+                    >
+                      Mark Previous
+                    </button>
+                  )}
+                  <button
+                    onClick={() => markAllSeasonWatched(selectedSeason, episodesThisSeason)}
+                    className="rounded-md px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95"
+                    style={{ background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.85)", border: "0.75px solid rgba(74,222,128,0.2)" }}
+                    title="Mark all episodes this season as watched"
+                  >
+                    Mark All
+                  </button>
+                  {(watchedEps[String(selectedSeason)] ?? []).length > 0 && (
+                    <button
+                      onClick={() => resetSeasonWatched(selectedSeason)}
+                      className="rounded-md px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95"
+                      style={{ background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.3)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                      title="Clear all watched marks this season"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Episode chips */}
