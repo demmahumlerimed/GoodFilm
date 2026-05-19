@@ -5283,7 +5283,10 @@ export default function GoodFilmApp() {
   // Shared search overlay open state — controlled from both desktop TopPillNav and MobileTopBar
   const [searchOpen, setSearchOpen] = useState(false);
   // profileOpen/profileOpenView removed — profile is now a tab (activeTab = "profile")
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(() => {
+    const stored = getStoredSupabaseUser();
+    return stored ? loadUserProfile(stored.email) : null;
+  });
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [currentUser, setCurrentUser] = useState<CloudUser | null>(getStoredSupabaseUser);
   const [activeTab, setActiveTab] = useState<Tab>(() => {
