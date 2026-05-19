@@ -122,6 +122,7 @@ import {
   uploadLibraryToCloud, downloadLibraryFromCloud,
   isCloudTableUnavailable, markCloudTableUnavailable,
   isMissingCloudTableError,
+  getStoredSupabaseUser,
 } from "./services/supabase";
 import {
   fetchWatchmodeSources,
@@ -5284,7 +5285,7 @@ export default function GoodFilmApp() {
   // profileOpen/profileOpenView removed — profile is now a tab (activeTab = "profile")
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>("login");
-  const [currentUser, setCurrentUser] = useState<CloudUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<CloudUser | null>(getStoredSupabaseUser);
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     const urlTab = PATH_TO_TAB[window.location.pathname];
     if (urlTab) return urlTab;
