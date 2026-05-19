@@ -7,7 +7,7 @@ import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
 import { SERVERS, type ServerKey } from "../constants/servers";
 import { PersonModal } from "../components/media/PersonModal";
 import { loadLibrary, saveLibrary } from "../utils/storage";
-import { supabase, uploadLibraryToCloud } from "../services/supabase";
+import { supabase, uploadLibraryToCloud, getStoredSupabaseUser } from "../services/supabase";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -390,7 +390,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   const [personModalId, setPersonModalId] = useState<number | null>(null);
 
   // Auth state
-  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(getStoredSupabaseUser);
   useEffect(() => {
     supabase?.auth.getUser().then(({ data }) => {
       const u = data.user;

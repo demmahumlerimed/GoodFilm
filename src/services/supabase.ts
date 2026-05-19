@@ -9,6 +9,35 @@ export const supabase: SupabaseClient | null = HAS_SUPABASE
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 
+// ── Synchronous session bootstrap (prevents avatar flicker on refresh) ────────
+
+/**
+ * Reads the Supabase session from localStorage synchronously so components can
+ * initialise their auth state before the first render — eliminating the
+ * logged-out → logged-in flicker on page refresh.
+ *
+ * Supabase v2 persists the session under a key matching `sb-*-auth-token`.
+ */
+export function getStoredSupabaseUser(): CloudUser | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith("sb-") && key.endsWith("-auth-token")) {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as { user?: { id?: string; email?: string } } | null;
+        const u = parsed?.user;
+        if (u?.id && u?.email) {
+          return { id: u.id, email: u.email, provider: "supabase" };
+        }
+      }
+    }
+  } catch {
+    // localStorage unavailable or JSON malformed — fall back to null
+  }
+  return null;
+}
+
 // ── Cloud table availability ──────────────────────────────────────────────────
 
 /** Module-scoped flag — prevents hammering a missing table on every operation. */
