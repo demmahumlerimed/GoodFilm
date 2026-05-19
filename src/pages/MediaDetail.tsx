@@ -588,7 +588,14 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
   const totalSeasons = data?.number_of_seasons ?? 1;
   const totalEpisodes = data?.number_of_episodes ?? 12;
-  const episodesThisSeason = Math.min(Math.ceil(totalEpisodes / totalSeasons), 60);
+  // Use per-season episode_count from TMDB raw response; fall back to average
+  const tmdbSeasons = (enriched?._tmdb as Record<string, unknown> | undefined)
+    ?.seasons as Array<{ season_number: number; episode_count: number }> | undefined;
+  const episodesThisSeason = Math.min(
+    tmdbSeasons?.find((s) => s.season_number === selectedSeason)?.episode_count
+      ?? Math.ceil(totalEpisodes / totalSeasons),
+    60
+  );
 
   const handleWatchNow = () => {
     if (mediaType === "movie") {
