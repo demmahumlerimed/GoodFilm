@@ -202,37 +202,18 @@ function pickRichPlot(tmdbOverview: string, omdb: unknown): string {
 const APPEND =
   "credits,external_ids,keywords,videos,recommendations,images,release_dates,content_ratings";
 
-/**
- * Fetch a fully enriched media record.
- *
- * @throws if TMDb primary fetch fails (OMDb failures are non-fatal).
- */
-export async function fetchEnrichedMedia(
-  mediaType: MediaType,
-  id: number | string
-): Promise<EnrichedMedia> {
-  const tmdbPath = mediaType === "movie" ? `/movie/${id}` : `/tv/${id}`;
-  const raw = await tmdbFetch<TMDbDetailRaw>(tmdbPath, {
-    append_to_response: APPEND,
-  });
+export type OmdbPatch = {
+  imdbRating: number | null;
+  imdbVotes: number | null;
+  rottenTomatoes: string | null;
+  metacritic: string | null;
+  awards: string | null;
+  richPlot: string;
+};
 
+function buildFromRaw(mediaType: MediaType, raw: TMDbDetailRaw): EnrichedMedia {
   const imdbId = raw.external_ids?.imdb_id || null;
-
-  // OMDb supplement — best effort, non-fatal (5 s timeout so a slow OMDb never blocks render)
-  let omdb: unknown = null;
-  if (imdbId) {
-    try {
-      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
-      omdb = await Promise.race([omdbFetch({ i: imdbId, plot: "full" }), timeout]);
-    } catch {
-      omdb = null;
-    }
-  }
-
   const overview = raw.overview || "";
-  const richPlot = pickRichPlot(overview, omdb);
-  const { rt, mc } = parseOmdbRatings(omdb);
-
   const cast = normaliseCast(raw.credits?.cast || []);
   const crew = raw.credits?.crew || [];
 
@@ -257,23 +238,11 @@ export async function fetchEnrichedMedia(
   ).slice(0, 4);
 
   const creators = (raw.created_by || []).map((c) => c.name);
-
   const keywords = raw.keywords?.keywords || raw.keywords?.results || [];
   const videos = raw.videos?.results || [];
   const trailer = pickBestTrailer(videos);
-
   const releaseDate = raw.release_date || raw.first_air_date || null;
   const year = releaseDate ? releaseDate.slice(0, 4) : null;
-
-  const omdbAny = omdb as
-    | { imdbRating?: string; imdbVotes?: string; Awards?: string }
-    | null;
-  const imdbRating = omdbAny?.imdbRating
-    ? parseFloat(omdbAny.imdbRating)
-    : null;
-  const imdbVotes = omdbAny?.imdbVotes
-    ? parseInt(omdbAny.imdbVotes.replace(/,/g, ""), 10)
-    : null;
 
   return {
     id: raw.id,
@@ -282,7 +251,7 @@ export async function fetchEnrichedMedia(
     originalTitle: raw.original_title || raw.original_name || "",
     tagline: raw.tagline || null,
     overview,
-    richPlot,
+    richPlot: overview,
     posterPath: raw.poster_path || null,
     backdropPath: raw.backdrop_path || null,
     releaseDate,
@@ -303,15 +272,67 @@ export async function fetchEnrichedMedia(
     writers,
     creators,
     imdbId,
-    imdbRating: Number.isFinite(imdbRating) ? imdbRating : null,
-    imdbVotes: Number.isFinite(imdbVotes) ? imdbVotes : null,
-    rottenTomatoes: rt,
-    metacritic: mc,
-    awards: omdbAny?.Awards && omdbAny.Awards !== "N/A" ? omdbAny.Awards : null,
+    imdbRating: null,
+    imdbVotes: null,
+    rottenTomatoes: null,
+    metacritic: null,
+    awards: null,
     videos,
     bestTrailerKey: trailer?.key || null,
     recommendations: raw.recommendations?.results || [],
     _tmdb: raw,
-    _omdb: omdb,
+    _omdb: null,
   };
+}
+
+/** Fetch TMDB data only — returns immediately without waiting for OMDb. */
+export async function fetchTmdbMedia(
+  mediaType: MediaType,
+  id: number | string
+): Promise<EnrichedMedia> {
+  const tmdbPath = mediaType === "movie" ? `/movie/${id}` : `/tv/${id}`;
+  const raw = await tmdbFetch<TMDbDetailRaw>(tmdbPath, { append_to_response: APPEND });
+  return buildFromRaw(mediaType, raw);
+}
+
+/** Fetch OMDb ratings supplement — non-fatal, 3 s timeout. */
+export async function fetchOmdbSupplement(
+  imdbId: string,
+  tmdbOverview: string
+): Promise<OmdbPatch> {
+  try {
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000));
+    const omdb = await Promise.race([omdbFetch({ i: imdbId, plot: "full" }), timeout]);
+    const { rt, mc } = parseOmdbRatings(omdb);
+    const omdbAny = omdb as { imdbRating?: string; imdbVotes?: string; Awards?: string } | null;
+    const imdbRating = omdbAny?.imdbRating ? parseFloat(omdbAny.imdbRating) : null;
+    const imdbVotes = omdbAny?.imdbVotes ? parseInt(omdbAny.imdbVotes.replace(/,/g, ""), 10) : null;
+    return {
+      imdbRating: Number.isFinite(imdbRating) ? imdbRating : null,
+      imdbVotes: Number.isFinite(imdbVotes) ? imdbVotes : null,
+      rottenTomatoes: rt,
+      metacritic: mc,
+      awards: omdbAny?.Awards && omdbAny.Awards !== "N/A" ? omdbAny.Awards : null,
+      richPlot: pickRichPlot(tmdbOverview, omdb),
+    };
+  } catch {
+    return { imdbRating: null, imdbVotes: null, rottenTomatoes: null, metacritic: null, awards: null, richPlot: tmdbOverview };
+  }
+}
+
+/**
+ * Fetch a fully enriched media record (TMDB + OMDb sequential).
+ * For faster rendering prefer fetchTmdbMedia + fetchOmdbSupplement.
+ * @throws if TMDb primary fetch fails (OMDb failures are non-fatal).
+ */
+export async function fetchEnrichedMedia(
+  mediaType: MediaType,
+  id: number | string
+): Promise<EnrichedMedia> {
+  const result = await fetchTmdbMedia(mediaType, id);
+  if (result.imdbId) {
+    const patch = await fetchOmdbSupplement(result.imdbId, result.overview);
+    return { ...result, ...patch };
+  }
+  return result;
 }

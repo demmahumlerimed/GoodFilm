@@ -46,10 +46,10 @@ export function MobileTopBar({
     <header
       className="sticky top-0 z-[60] md:hidden transition-all duration-300"
       style={{
-        background: scrolled ? "rgba(9,7,8,0.88)" : "rgba(9,7,8,0.0)",
+        background: scrolled ? "rgba(12,13,17,0.96)" : "rgba(12,13,17,0.0)",
         backdropFilter: scrolled ? "blur(28px) saturate(160%)" : "blur(8px)",
         WebkitBackdropFilter: scrolled ? "blur(28px) saturate(160%)" : "blur(8px)",
-        borderBottom: scrolled ? "0.75px solid rgba(255,220,215,0.07)" : "0.75px solid transparent",
+        borderBottom: scrolled ? "0.75px solid rgba(214,207,192,0.1)" : "0.75px solid transparent",
         isolation: "isolate",
       }}
     >

@@ -47,12 +47,28 @@ export async function tmdbFetch<T>(
   const hit = _tmdbCache.get(url);
   if (hit && hit.exp > now) return hit.data as T;
 
-  const res = await fetch(url, { headers: getHeaders() });
-  if (!res.ok) throw new Error(`TMDB failed: ${res.status} ${path}`);
-  const data = await res.json() as T;
+  const attempt = async (): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await fetch(url, { headers: getHeaders(), signal: controller.signal });
+      if (!res.ok) throw new Error(`TMDB failed: ${res.status} ${path}`);
+      return await res.json() as T;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let data: T;
+  try {
+    data = await attempt();
+  } catch {
+    await new Promise<void>(r => setTimeout(r, 400));
+    data = await attempt();
+  }
 
   const ttl = path.includes("/search/") ? 60_000 : 300_000;
-  _tmdbCache.set(url, { data, exp: now + ttl });
+  _tmdbCache.set(url, { data, exp: Date.now() + ttl });
 
   // Prevent unbounded growth — evict oldest 50 when over 200 entries
   if (_tmdbCache.size > 200) {
