@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -34,6 +35,8 @@ import {
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { SERVERS, type ServerKey } from "../../constants/servers";
+import { firstHealthyServer, useServerHealth, type HealthMap } from "../../hooks/useServerHealth";
+import { StreamLoader } from "../player/StreamLoader";
 import { tmdbFetch } from "../../services/tmdb";
 import type { MediaType } from "../../types";
 
@@ -44,16 +47,6 @@ type WatchPayload = {
   tmdbId?: number;
   season?: number;
   episode?: number;
-};
-
-// Tagging for "quality hints" shown on each server row.
-const SERVER_META: Partial<Record<ServerKey, { tag?: string }>> = {
-  "111movies": { tag: "HD · Fast" },
-  superembed: { tag: "HD · Multi-Lang" },
-  embedmaster: { tag: "HD" },
-  vidlinkpro: { tag: "HD" },
-  vidfastpro: { tag: "Fast" },
-  twoembed: { tag: "Backup" },
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -113,6 +106,9 @@ export function WatchModal({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const idleTimerRef = useRef<number | null>(null);
+  // Once the viewer picks a server, health updates no longer override it
+  const userPickedRef = useRef(false);
+  const health = useServerHealth(open);
 
   // Local season/episode (allows in-player switching without closing modal)
   const [localSeason, setLocalSeason] = useState<number | undefined>(payload?.season);
@@ -186,18 +182,11 @@ export function WatchModal({
     };
   }, [episodeDrawerOpen, drawerSeason, payload?.tmdbId, payload?.mediaType]);
 
-  const { primary, backup } = useMemo(() => {
-    const primaryKeys = new Set<ServerKey>([
-      "vidlinkpro",
-      "vidfastpro",
-      "twoembed",
-      "embedmaster",
-    ]);
-    return {
-      primary: SERVERS.filter((s) => primaryKeys.has(s.key)),
-      backup: SERVERS.filter((s) => !primaryKeys.has(s.key)),
-    };
-  }, []);
+  // Servers the health check reports down sink to an "Offline" group
+  const { primary, backup } = useMemo(() => ({
+    primary: SERVERS.filter((s) => health[s.key] !== "down"),
+    backup: SERVERS.filter((s) => health[s.key] === "down"),
+  }), [health]);
 
   const buildUrlFor = useCallback(
     (serverKey: ServerKey) => {
@@ -224,6 +213,7 @@ export function WatchModal({
   const currentUrl = buildUrlFor(selectedServer);
 
   const handleServerSwitch = useCallback((serverKey: ServerKey) => {
+    userPickedRef.current = true;
     setSelectedServer(serverKey);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
@@ -271,6 +261,7 @@ export function WatchModal({
   // Reset + keyboard shortcuts
   useEffect(() => {
     if (!open) return;
+    userPickedRef.current = false;
     setSelectedServer(SERVERS[0].key);
     setIframeKey((k) => k + 1);
     setReportOpen(false);
@@ -309,6 +300,16 @@ export function WatchModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose, handleServerSwitch, reloadIframe, toggleFullscreen, primary, backup, payload?.mediaType]);
 
+  // Health usually arrives after the player opens: leave a dead default server
+  useEffect(() => {
+    if (!open || userPickedRef.current || health[selectedServer] !== "down") return;
+    const next = firstHealthyServer(health);
+    if (next === selectedServer) return;
+    setSelectedServer(next);
+    setIframeKey((k) => k + 1);
+    setIframeLoading(true);
+  }, [open, health, selectedServer]);
+
   // Auto-hide chrome on idle — always visible when drawers/report open or loading
   const forceVisible =
     iframeLoading || serverDrawerOpen || episodeDrawerOpen || reportOpen;
@@ -341,6 +342,8 @@ export function WatchModal({
       : null;
 
   const allServers = [...primary, ...backup];
+  const currentServer = SERVERS.find((s) => s.key === selectedServer) ?? SERVERS[0];
+  const nextServer = allServers[(allServers.findIndex((s) => s.key === selectedServer) + 1) % allServers.length];
 
   return (
     <AnimatePresence>
@@ -365,37 +368,15 @@ export function WatchModal({
             {/* Ambient top glow */}
             <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-40 bg-[radial-gradient(ellipse_60%_100%_at_50%_0%,rgba(232,160,32,0.14),transparent_70%)]" />
 
-            {/* Loading shimmer */}
+            {/* Loading — light streaks, offers the next server if slow */}
             <AnimatePresence>
               {iframeLoading && (
-                <motion.div
-                  initial={{ opacity: 1 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.4 }}
-                  className="absolute inset-0 z-[15] flex items-center justify-center bg-[linear-gradient(110deg,rgba(8,6,4,1)_30%,rgba(232,160,32,0.06)_50%,rgba(8,6,4,1)_70%)] bg-[length:200%_100%] animate-[shimmer_1.8s_linear_infinite]"
-                >
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="flex items-end gap-1">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <motion.span
-                          key={i}
-                          className="w-[3px] rounded-full bg-[#e8a020]"
-                          animate={{ height: ["8px", "22px", "8px"] }}
-                          transition={{
-                            duration: 0.9,
-                            repeat: Infinity,
-                            delay: i * 0.12,
-                            ease: "easeInOut",
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
-                      Loading stream
-                    </span>
-                  </div>
-                </motion.div>
+                <StreamLoader
+                  key={iframeKey}
+                  serverName={currentServer.short}
+                  nextServerName={nextServer?.key !== selectedServer ? nextServer?.short : undefined}
+                  onTryNext={() => nextServer && handleServerSwitch(nextServer.key)}
+                />
               )}
             </AnimatePresence>
 
@@ -447,15 +428,23 @@ export function WatchModal({
                   <div className="truncate text-[14px] font-bold text-white sm:text-[16px]">
                     {payload.title}
                   </div>
-                  <div className="mt-1 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/60 backdrop-blur-md">
+                  <button
+                    onClick={() => setServerDrawerOpen((v) => !v)}
+                    aria-label="Change server"
+                    className={cn(
+                      "mt-1 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] backdrop-blur-md transition",
+                      serverDrawerOpen
+                        ? "border-[#e8a020]/50 bg-[#e8a020]/15 text-[#e8a020]"
+                        : "border-white/10 bg-black/45 text-white/60 hover:border-white/25 hover:text-white"
+                    )}
+                  >
                     <span className="relative flex h-1.5 w-1.5">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e8a020] opacity-60" />
                       <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#e8a020]" />
                     </span>
-                    <span>
-                      {SERVERS.find((s) => s.key === selectedServer)?.label.replace(/ — Default$/, "") ?? ""}
-                    </span>
-                  </div>
+                    <span>{currentServer.short}</span>
+                    <ChevronDown size={11} className={cn("transition-transform", serverDrawerOpen && "rotate-180")} />
+                  </button>
                 </div>
 
                 {/* Right: open · report · episodes (TV) · servers · fullscreen */}
@@ -537,64 +526,56 @@ export function WatchModal({
             )}
           </AnimatePresence>
 
-          {/* ════ Servers side drawer ════ */}
+          {/* ════ Server picker — popover inside the player ════ */}
           <AnimatePresence>
             {serverDrawerOpen && (
               <>
-                {/* Dim overlay behind drawer */}
+                {/* Click-away layer (transparent: the stream stays visible) */}
+                <div className="absolute inset-0 z-[70]" onClick={() => setServerDrawerOpen(false)} />
                 <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-[70] bg-black/40"
-                  onClick={() => setServerDrawerOpen(false)}
-                />
-                <motion.aside
-                  initial={{ x: "100%" }}
-                  animate={{ x: 0 }}
-                  exit={{ x: "100%" }}
-                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-0 z-[72] flex h-full w-[min(440px,92vw)] flex-col border-l border-white/[0.08] bg-[#07080d]/95 backdrop-blur-xl shadow-[-20px_0_60px_rgba(0,0,0,0.6)]"
+                  initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ transformOrigin: "top center", x: "-50%" }}
+                  className="absolute left-1/2 top-[96px] z-[72] flex max-h-[min(560px,calc(100%-120px))] w-[min(420px,92vw)] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0f0c09]/92 shadow-[0_24px_70px_rgba(0,0,0,0.65)] backdrop-blur-xl"
                 >
-                  <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] px-5 py-4">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#e8a020]/80">
-                        Server
-                      </div>
-                      <div className="mt-0.5 text-[15px] font-black tracking-tight text-white">
-                        {allServers.length} available
-                      </div>
+                  <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] px-4 py-3">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#e8a020]/80">
+                      Servers · {primary.length} online
                     </div>
                     <button
                       onClick={() => setServerDrawerOpen(false)}
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
                       aria-label="Close servers"
                     >
-                      <X size={16} />
+                      <X size={14} />
                     </button>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto px-3 py-3">
+                  <div className="flex-1 overflow-y-auto px-2.5 py-2.5">
                     <ServerList
-                      title="Primary"
-                      subtitle="Best quality & speed"
+                      title="Available"
                       servers={primary}
                       startIndex={1}
                       selected={selectedServer}
+                      health={health}
                       onSelect={(k) => {
                         handleServerSwitch(k);
+                        setServerDrawerOpen(false);
                       }}
                     />
                     {backup.length > 0 && (
-                      <div className="mt-5">
+                      <div className="mt-4">
                         <ServerList
-                          title="Backup"
-                          subtitle="If a primary fails or is region-locked"
+                          title="Offline right now"
                           servers={backup}
                           startIndex={primary.length + 1}
                           selected={selectedServer}
+                          health={health}
                           onSelect={(k) => {
                             handleServerSwitch(k);
+                            setServerDrawerOpen(false);
                           }}
                           muted
                         />
@@ -602,31 +583,14 @@ export function WatchModal({
                     )}
                   </div>
 
-                  <div className="shrink-0 border-t border-white/[0.06] px-5 py-3">
+                  <div className="shrink-0 border-t border-white/[0.06] px-4 py-2.5">
                     <p className="text-[11px] text-white/40">
-                      <kbd className="mr-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
-                        1–9
-                      </kbd>{" "}
-                      quick switch ·{" "}
-                      <kbd className="mx-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
-                        R
-                      </kbd>{" "}
-                      reload ·{" "}
-                      <kbd className="mx-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
-                        S
-                      </kbd>{" "}
-                      servers ·{" "}
-                      <kbd className="mx-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
-                        F
-                      </kbd>{" "}
-                      fullscreen ·{" "}
-                      <kbd className="mx-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
-                        Esc
-                      </kbd>{" "}
-                      close
+                      <kbd className="mr-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">1–9</kbd> switch ·{" "}
+                      <kbd className="mx-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">R</kbd> reload ·{" "}
+                      <kbd className="mx-1 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">S</kbd> servers
                     </p>
                   </div>
-                </motion.aside>
+                </motion.div>
               </>
             )}
           </AnimatePresence>
@@ -808,39 +772,36 @@ export function WatchModal({
 // ═══════════════════════════════════════════════════════════════════════════════
 function ServerList({
   title,
-  subtitle,
   servers,
   startIndex,
   selected,
+  health,
   onSelect,
   muted,
 }: {
   title: string;
-  subtitle: string;
   servers: typeof SERVERS;
   startIndex: number;
   selected: ServerKey;
+  health: HealthMap;
   onSelect: (key: ServerKey) => void;
   muted?: boolean;
 }) {
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between gap-3 px-2">
-        <p
-          className={cn(
-            "text-[10px] font-bold uppercase tracking-[0.18em]",
-            muted ? "text-white/30" : "text-[#e8a020]/80"
-          )}
-        >
-          {title}
-        </p>
-        <span className="text-[10px] text-white/25">{subtitle}</span>
-      </div>
-      <div className="flex flex-col gap-1.5">
+      <p
+        className={cn(
+          "mb-1.5 px-2 text-[10px] font-bold uppercase tracking-[0.18em]",
+          muted ? "text-white/30" : "text-white/45"
+        )}
+      >
+        {title}
+      </p>
+      <div className="flex flex-col gap-1">
         {servers.map((server, i) => {
           const idx = startIndex + i;
           const active = server.key === selected;
-          const meta = SERVER_META[server.key];
+          const status = health[server.key] ?? "unknown";
           return (
             <motion.button
               key={server.key}
@@ -848,15 +809,16 @@ function ServerList({
               whileHover={{ x: 2 }}
               whileTap={{ scale: 0.99 }}
               className={cn(
-                "group relative flex items-center gap-3 rounded-[12px] border px-3 py-2.5 text-left transition-all",
+                "group relative flex min-h-[48px] items-center gap-3 rounded-[12px] border px-3 py-2 text-left transition-all",
                 active
                   ? "border-[#e8a020]/45 bg-[#e8a020]/10"
-                  : "border-white/[0.05] bg-white/[0.02] hover:border-white/[0.14] hover:bg-white/[0.05]"
+                  : "border-transparent hover:border-white/[0.10] hover:bg-white/[0.05]",
+                muted && !active && "opacity-55"
               )}
             >
               <span
                 className={cn(
-                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-black transition",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-black transition",
                   active
                     ? "bg-[#e8a020] text-black"
                     : "bg-white/[0.05] text-white/45 group-hover:bg-white/[0.10] group-hover:text-white/80"
@@ -865,24 +827,36 @@ function ServerList({
                 {idx}
               </span>
               <div className="min-w-0 flex-1">
-                <div
-                  className={cn(
-                    "truncate text-[13px] font-bold tracking-tight",
-                    active ? "text-white" : "text-white/85 group-hover:text-white"
-                  )}
-                >
-                  {server.label.replace(/ — Default$/, "")}
-                </div>
-                {meta?.tag && (
-                  <div
+                <div className="flex items-center gap-2">
+                  <span
+                    title={status === "ok" ? "Online" : status === "down" ? "Offline" : "Status unknown"}
                     className={cn(
-                      "mt-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]",
-                      active ? "text-[#e8a020]" : "text-white/35"
+                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                      status === "ok" ? "bg-emerald-400" : status === "down" ? "bg-red-400" : "bg-white/25"
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "truncate text-[13px] font-bold tracking-tight",
+                      active ? "text-white" : "text-white/85 group-hover:text-white"
                     )}
                   >
-                    {meta.tag}
-                  </div>
-                )}
+                    {server.short}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {server.badges.map((b) => (
+                    <span
+                      key={b}
+                      className={cn(
+                        "rounded-full border px-1.5 py-px text-[9.5px] font-bold uppercase tracking-[0.1em]",
+                        active ? "border-[#e8a020]/40 text-[#e8a020]" : "border-white/10 text-white/45"
+                      )}
+                    >
+                      {b}
+                    </span>
+                  ))}
+                </div>
               </div>
               {active && (
                 <motion.span
@@ -895,12 +869,7 @@ function ServerList({
                         key={j}
                         className="w-[2px] rounded-full bg-[#e8a020] shadow-[0_0_6px_rgba(232,160,32,0.9)]"
                         animate={{ height: ["4px", "11px", "4px"] }}
-                        transition={{
-                          duration: 0.8,
-                          repeat: Infinity,
-                          delay: j * 0.14,
-                          ease: "easeInOut",
-                        }}
+                        transition={{ duration: 0.8, repeat: Infinity, delay: j * 0.14, ease: "easeInOut" }}
                       />
                     ))}
                   </span>

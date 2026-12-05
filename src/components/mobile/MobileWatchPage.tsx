@@ -13,12 +13,14 @@
  *   • TV: season tabs + episode list
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, ChevronLeft, Play, RefreshCw } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { SERVERS, type ServerKey } from "../../constants/servers";
 import { tmdbFetch } from "../../services/tmdb";
+import { firstHealthyServer, useServerHealth } from "../../hooks/useServerHealth";
+import { StreamLoader } from "../player/StreamLoader";
 import type { MediaType } from "../../types";
 
 type WatchPayload = {
@@ -39,24 +41,6 @@ type EpisodeRow = {
   still_path?: string | null;
 };
 
-const SERVER_TAG: Partial<Record<ServerKey, string>> = {
-  "111movies": "Fast",
-  superembed:  "HD",
-  embedmaster: "HD",
-  vidlinkpro:  "HD",
-  vidfastpro:  "Fast",
-  twoembed:    "Backup",
-};
-
-const SHORT_LABEL: Partial<Record<ServerKey, string>> = {
-  "111movies": "111Movies",
-  superembed:  "SuperEmbed",
-  embedmaster: "EmbedMaster",
-  vidlinkpro:  "VidLink",
-  vidfastpro:  "VidFast",
-  twoembed:    "2Embed",
-};
-
 export function MobileWatchPage({
   open,
   payload,
@@ -74,16 +58,35 @@ export function MobileWatchPage({
   const [totalSeasons, setTotalSeasons] = useState(0);
   const [episodes, setEpisodes] = useState<EpisodeRow[]>([]);
   const [episodesLoading, setEpisodesLoading] = useState(false);
+  const health = useServerHealth(open);
+  // Once the viewer picks a server, health updates no longer override it
+  const userPickedRef = useRef(false);
+  // Reported-down servers go last
+  const orderedServers = useMemo(
+    () => [...SERVERS.filter((s) => health[s.key] !== "down"), ...SERVERS.filter((s) => health[s.key] === "down")],
+    [health]
+  );
 
   // Reset state when a new title opens
   useEffect(() => {
     if (!payload) return;
     setLocalSeason(payload.season ?? 1);
     setLocalEpisode(payload.episode ?? 1);
+    userPickedRef.current = false;
     setSelectedServer(SERVERS[0].key);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
   }, [payload?.tmdbId]);
+
+  // Health usually arrives after the page opens: leave a dead default server
+  useEffect(() => {
+    if (!open || userPickedRef.current || health[selectedServer] !== "down") return;
+    const next = firstHealthyServer(health);
+    if (next === selectedServer) return;
+    setSelectedServer(next);
+    setIframeKey((k) => k + 1);
+    setIframeLoading(true);
+  }, [open, health, selectedServer]);
 
   // Lock body scroll
   useEffect(() => {
@@ -141,6 +144,7 @@ export function MobileWatchPage({
   }, []);
 
   const pickServer = useCallback((key: ServerKey) => {
+    userPickedRef.current = true;
     setSelectedServer(key);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
@@ -157,6 +161,8 @@ export function MobileWatchPage({
 
   const isTV = payload.mediaType === "tv";
   const currentEp = episodes.find((e) => e.episode_number === localEpisode);
+  const currentServer = SERVERS.find((s) => s.key === selectedServer) ?? SERVERS[0];
+  const nextServer = orderedServers[(orderedServers.findIndex((s) => s.key === selectedServer) + 1) % orderedServers.length];
 
   return (
     <AnimatePresence>
@@ -215,7 +221,7 @@ export function MobileWatchPage({
                 "font-mono text-[10px] uppercase tracking-[0.1em]",
                 serverMenuOpen ? "text-[#e8a020]/80" : "text-white/45"
               )}>
-                {SHORT_LABEL[selectedServer] ?? selectedServer}
+                {currentServer.short}
               </span>
               <ChevronDown
                 size={11}
@@ -253,34 +259,41 @@ export function MobileWatchPage({
                     className="flex gap-2 overflow-x-auto pb-1"
                     style={{ scrollbarWidth: "none" } as React.CSSProperties}
                   >
-                    {SERVERS.map((srv) => {
+                    {orderedServers.map((srv) => {
                       const active = srv.key === selectedServer;
-                      const tag = SERVER_TAG[srv.key];
+                      const status = health[srv.key] ?? "unknown";
                       return (
                         <button
                           key={srv.key}
                           onClick={() => { pickServer(srv.key); setServerMenuOpen(false); }}
                           className={cn(
-                            "shrink-0 flex flex-col items-start rounded-[10px] border px-3 py-2 transition",
+                            "shrink-0 flex min-h-[52px] flex-col items-start justify-center rounded-[10px] border px-3 py-2 transition",
                             active
                               ? "border-[#e8a020]/40 bg-[#e8a020]/10"
-                              : "border-white/[0.07] bg-white/[0.03] active:bg-white/[0.07]"
+                              : "border-white/[0.07] bg-white/[0.03] active:bg-white/[0.07]",
+                            status === "down" && !active && "opacity-50"
                           )}
                         >
-                          <span className={cn(
-                            "text-[12px] font-semibold",
-                            active ? "text-[#e8a020]" : "text-white/55"
-                          )}>
-                            {SHORT_LABEL[srv.key] ?? srv.label}
-                          </span>
-                          {tag && (
+                          <span className="flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "h-1.5 w-1.5 rounded-full",
+                                status === "ok" ? "bg-emerald-400" : status === "down" ? "bg-red-400" : "bg-white/25"
+                              )}
+                            />
                             <span className={cn(
-                              "mt-0.5 font-mono text-[9px] uppercase tracking-[0.08em]",
-                              active ? "text-[#e8a020]/60" : "text-white/28"
+                              "text-[12px] font-semibold",
+                              active ? "text-[#e8a020]" : "text-white/70"
                             )}>
-                              {tag}
+                              {srv.short}
                             </span>
-                          )}
+                          </span>
+                          <span className={cn(
+                            "mt-0.5 font-mono text-[11px] uppercase tracking-[0.06em]",
+                            active ? "text-[#e8a020]/70" : "text-white/40"
+                          )}>
+                            {status === "down" ? "Offline" : srv.badges.join(" · ")}
+                          </span>
                         </button>
                       );
                     })}
@@ -297,28 +310,13 @@ export function MobileWatchPage({
           <div className="relative w-full shrink-0 bg-black" style={{ aspectRatio: "16/9" }}>
             <AnimatePresence>
               {iframeLoading && (
-                <motion.div
-                  initial={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="absolute inset-0 z-10 flex items-center justify-center bg-[#07080d]"
-                >
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="flex items-end gap-[3px]">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <motion.span
-                          key={i}
-                          className="w-[3px] rounded-full bg-[#e8a020]"
-                          animate={{ height: ["8px", "22px", "8px"] }}
-                          transition={{ duration: 0.85, repeat: Infinity, delay: i * 0.12, ease: "easeInOut" }}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[10px] uppercase tracking-[0.18em] text-white/30 font-semibold">
-                      Loading
-                    </span>
-                  </div>
-                </motion.div>
+                <StreamLoader
+                  key={iframeKey}
+                  compact
+                  serverName={currentServer.short}
+                  nextServerName={nextServer?.key !== selectedServer ? nextServer?.short : undefined}
+                  onTryNext={() => nextServer && pickServer(nextServer.key)}
+                />
               )}
             </AnimatePresence>
 
