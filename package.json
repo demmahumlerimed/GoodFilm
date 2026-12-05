@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@lucasmarkes/hairline": "^0.5.1",
     "@supabase/supabase-js": "^2.56.0",
     "framer-motion": "^12.23.12",
     "lucide-react": "^0.542.0",

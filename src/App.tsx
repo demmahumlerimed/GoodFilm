@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { Phosphor } from "@lucasmarkes/hairline/react";
 import {
   Bookmark,
   Check,
@@ -2375,6 +2376,27 @@ function Hero({
           </motion.div>
         </motion.div>
       </div>
+
+      {/* ── BOTTOM-LEFT: Hairline phosphor screen — desktop only, amber-tinted ── */}
+      {!IS_MOBILE && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 0.85 }}
+          transition={{ duration: 1.2, delay: 0.6 }}
+          // Sits inside the info block's pb-40 band; min-height gate = viewports where the text block can't overflow into it
+          className="absolute bottom-4 left-20 z-[5] hidden w-[170px] lg:[@media(min-height:840px)]:block"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            ["--hairline-plate" as string]: "#000",
+            ["--hairline-hi" as string]: "var(--gf-amber)",
+            ["--hairline-edge" as string]: "var(--gf-text-muted)",
+            ["--hairline-mid" as string]: "var(--gf-text-dim)",
+            ["--hairline-lo" as string]: "#2a231b",
+          } as React.CSSProperties}
+        >
+          <Phosphor play intensity={0.6} theme="dark" label="Phosphor screen that glows where the pointer passes" />
+        </motion.div>
+      )}
 
       {/* ── BOTTOM-CENTER: Poster carousel — 5 cards, active has green border ── */}
       <div className="absolute bottom-0 inset-x-0 z-[5] flex flex-col items-center pb-5">

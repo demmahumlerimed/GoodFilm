@@ -379,9 +379,12 @@ export default function PersonDetail() {
   const totalCredits = castCredits.length + crewCredits.length;
 
   const activeSpan = useMemo(() => {
+    // Archive-footage and "thanks" credits on old films can predate the
+    // person's birth (e.g. 1944 for someone born in 1970) — ignore those.
+    const birthYear = Number((person?.birthday || "").slice(0, 4)) || 0;
     const years = allCredits
       .map(c => (c.release_date || c.first_air_date || "").slice(0, 4))
-      .filter(Boolean).map(Number).filter(y => !isNaN(y));
+      .filter(Boolean).map(Number).filter(y => !isNaN(y) && y >= birthYear);
     if (!years.length) return null;
     const earliest = Math.min(...years);
     if (person?.deathday) return `${earliest}–${person.deathday.slice(0, 4)}`;
