@@ -1,10 +1,14 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link, NavLink } from "react-router-dom";
 import { Film, ArrowLeft, Star, Play, Plus, X, Cloud, ExternalLink, Eye, Home, Tv, Wand2, Search, Check, BookmarkCheck, Heart, Sparkles } from "lucide-react";
 import { fetchTmdbMedia, fetchOmdbSupplement, type EnrichedMedia } from "../services/mediaEnrichment";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
 import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
 import { SERVERS, type ServerKey } from "../constants/servers";
+import { firstHealthyServer, useServerHealth } from "../hooks/useServerHealth";
+import { useSubtitles } from "../hooks/useSubtitles";
+import { AnimatePresence, motion } from "framer-motion";
+import { StreamLoader } from "../components/player/StreamLoader";
 import { loadLibrary, saveLibrary } from "../utils/storage";
 import { supabase, uploadLibraryToCloud, getStoredSupabaseUser } from "../services/supabase";
 
@@ -179,6 +183,8 @@ function InlinePlayer({
   tmdbId,
   season,
   episode,
+  title,
+  imdbId,
   currentServer,
   onServerChange,
   onClose,
@@ -187,23 +193,58 @@ function InlinePlayer({
   tmdbId: string;
   season?: number;
   episode?: number;
+  title: string;
+  imdbId?: string | null;
   currentServer: ServerKey;
   onServerChange: (key: ServerKey) => void;
   onClose: () => void;
 }) {
   const [serverPanelOpen, setServerPanelOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const health = useServerHealth(true);
+  const subtitle = useSubtitles(imdbId, season, episode);
+  // Once the viewer picks a server, health updates no longer override it
+  const userPickedRef = useRef(false);
 
   const server = SERVERS.find((s) => s.key === currentServer) ?? SERVERS[0];
-  const url = server.buildUrl({ type: mediaType, tmdbId, season, episode });
-  const shortLabel = server.label.replace(" — Default", "");
+  const url = server.buildUrl({
+    type: mediaType,
+    tmdbId,
+    season,
+    episode,
+    subUrl: subtitle?.url,
+    subLabel: subtitle?.label,
+  });
+  const shortLabel = server.short;
+
+  // Reported-down servers go last
+  const orderedServers = useMemo(
+    () => [...SERVERS.filter((s) => health[s.key] !== "down"), ...SERVERS.filter((s) => health[s.key] === "down")],
+    [health]
+  );
+  const nextServer = orderedServers[(orderedServers.findIndex((s) => s.key === currentServer) + 1) % orderedServers.length];
+
+  const pick = (key: ServerKey) => {
+    userPickedRef.current = true;
+    onServerChange(key);
+  };
+
+  useEffect(() => { setLoading(true); }, [url]);
+
+  // Health usually arrives after the player opens: leave a dead default server
+  useEffect(() => {
+    if (userPickedRef.current || health[currentServer] !== "down") return;
+    const next = firstHealthyServer(health);
+    if (next !== currentServer) onServerChange(next);
+  }, [health, currentServer, onServerChange]);
 
   return (
     <div
-      className="relative w-full overflow-hidden rounded-2xl animate-fade-up"
+      className="relative w-full overflow-hidden animate-fade-up"
       style={{
         paddingBottom: "56.25%",
         background: "#050505",
-        boxShadow: "0 32px 96px rgba(0,0,0,0.9)",
+        boxShadow: "0 0 0 1px rgba(232,160,32,0.18), 0 32px 96px rgba(0,0,0,0.9)",
       }}
     >
       <iframe
@@ -213,118 +254,178 @@ function InlinePlayer({
         allowFullScreen
         allow="autoplay; fullscreen; picture-in-picture"
         style={{ border: "none" }}
+        onLoad={() => setLoading(false)}
       />
 
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-2">
+      {/* Viewfinder corner brackets — the frame's new identity, in place of rounded corners */}
+      {([
+        ["top-2 left-2", "border-t border-l"],
+        ["top-2 right-2", "border-t border-r"],
+        ["bottom-2 left-2", "border-b border-l"],
+        ["bottom-2 right-2", "border-b border-r"],
+      ] as const).map(([pos, edges]) => (
+        <div
+          key={pos}
+          className={`pointer-events-none absolute z-20 h-5 w-5 ${pos} ${edges}`}
+          style={{ borderColor: "rgba(232,160,32,0.55)" }}
+        />
+      ))}
+
+      <AnimatePresence>
+        {loading && (
+          <StreamLoader
+            key={url}
+            serverName={server.short}
+            nextServerName={nextServer?.key !== currentServer ? nextServer?.short : undefined}
+            onTryNext={() => nextServer && pick(nextServer.key)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Top bar: back + source chip (left) · centered title · open-in-window (right) —
+          kept entirely in the top strip so nothing overlaps the iframe's own bottom
+          control bar (seek, CC, settings, fullscreen all live there). */}
+      <div
+        className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
+        style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.75), transparent)" }}
+      >
+        <button
+          onClick={onClose}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/15"
+          style={{ color: "#fff" }}
+          aria-label="Back"
+        >
+          <ArrowLeft size={18} />
+        </button>
+
         <button
           onClick={() => setServerPanelOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-full px-3 py-[7px] transition-all"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-all"
           style={{
-            background: serverPanelOpen ? "rgba(232,160,32,0.18)" : "rgba(0,0,0,0.78)",
+            background: serverPanelOpen ? "rgba(232,160,32,0.18)" : "rgba(0,0,0,0.5)",
             backdropFilter: "blur(16px)",
             border: serverPanelOpen
               ? "0.75px solid rgba(232,160,32,0.45)"
               : "0.75px solid rgba(255,255,255,0.13)",
             color: "#e8a020",
           }}
-          title="Switch server"
+          title="Switch source"
         >
           <Cloud size={13} />
           <span
-            className="text-[10px] font-semibold hidden sm:inline"
-            style={{ color: serverPanelOpen ? "#e8a020" : "rgba(255,255,255,0.5)" }}
+            className="hidden text-[11px] font-semibold sm:inline"
+            style={{ color: serverPanelOpen ? "#e8a020" : "rgba(255,255,255,0.7)" }}
           >
             {shortLabel}
           </span>
         </button>
 
+        <p className="min-w-0 flex-1 truncate text-center text-[13px] font-semibold text-white/90">
+          {title}
+        </p>
+
         <button
           onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-          className="flex items-center justify-center w-[30px] h-[30px] rounded-full transition-all hover:bg-white/10"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all hover:bg-white/10"
           style={{
-            background: "rgba(0,0,0,0.78)",
+            background: "rgba(0,0,0,0.5)",
             backdropFilter: "blur(16px)",
             border: "0.75px solid rgba(255,255,255,0.13)",
-            color: "rgba(255,255,255,0.45)",
+            color: "rgba(255,255,255,0.6)",
           }}
-          title="Open in new tab"
+          title="Open in new window"
         >
-          <ExternalLink size={11} />
+          <ExternalLink size={13} />
         </button>
       </div>
 
-      <button
-        onClick={onClose}
-        className="absolute top-3 right-3 z-20 flex items-center justify-center w-8 h-8 rounded-full transition-colors hover:bg-white/20"
-        style={{ background: "rgba(0,0,0,0.72)", color: "#fff" }}
-        aria-label="Close player"
-      >
-        <X size={14} />
-      </button>
-
-      {serverPanelOpen && (
-        <div
-          className="absolute top-0 left-0 z-10 h-full overflow-y-auto"
-          style={{
-            width: "min(280px, 60%)",
-            background: "rgba(4,4,4,0.97)",
-            backdropFilter: "blur(32px)",
-            borderRight: "0.75px solid rgba(255,255,255,0.06)",
-          }}
-        >
-          <div
-            className="flex items-center justify-between px-4 py-3"
-            style={{ borderBottom: "0.75px solid rgba(255,255,255,0.06)" }}
-          >
-            <span
-              className="text-[10px] font-semibold uppercase"
-              style={{ color: "#444", letterSpacing: "1.4px" }}
-            >
-              Servers
-            </span>
-            <button
+      {/* Server picker — bottom sheet, slides up from the source chip it belongs to */}
+      <AnimatePresence>
+        {serverPanelOpen && (
+          <>
+            <div
+              className="absolute inset-0 z-10"
               onClick={() => setServerPanelOpen(false)}
-              className="flex items-center justify-center w-5 h-5 rounded-full hover:bg-white/10 transition-colors"
-              style={{ color: "#555" }}
+            />
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-x-0 bottom-0 z-20 max-h-[75%] overflow-y-auto rounded-t-2xl"
+              style={{
+                background: "rgba(4,4,4,0.97)",
+                backdropFilter: "blur(32px)",
+                borderTop: "0.75px solid rgba(255,255,255,0.08)",
+                boxShadow: "0 -16px 48px rgba(0,0,0,0.6)",
+              }}
             >
-              <X size={11} />
-            </button>
-          </div>
-
-          <div className="py-1.5">
-            {SERVERS.map((srv) => {
-              const active = srv.key === currentServer;
-              return (
-                <button
-                  key={srv.key}
-                  onClick={() => {
-                    onServerChange(srv.key);
-                    setServerPanelOpen(false);
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 transition-colors text-left"
-                  style={{ background: active ? "rgba(232,160,32,0.07)" : "transparent" }}
+              <div className="flex justify-center pt-2.5 pb-1">
+                <div className="h-1 w-10 rounded-full" style={{ background: "rgba(255,255,255,0.18)" }} />
+              </div>
+              <div
+                className="flex items-center justify-between px-4 py-2"
+                style={{ borderBottom: "0.75px solid rgba(255,255,255,0.06)" }}
+              >
+                <span
+                  className="text-[10px] font-semibold uppercase"
+                  style={{ color: "#555", letterSpacing: "1.4px" }}
                 >
-                  <div
-                    className="shrink-0 flex items-center justify-center w-7 h-7 rounded-full"
-                    style={{
-                      background: active ? "rgba(232,160,32,0.15)" : "rgba(255,255,255,0.05)",
-                    }}
-                  >
-                    <Play size={9} fill={active ? "#e8a020" : "#555"} strokeWidth={0} />
-                  </div>
-                  <p
-                    className="flex-1 text-[12px] font-semibold truncate"
-                    style={{ color: active ? "#e8a020" : "rgba(255,255,255,0.6)" }}
-                  >
-                    {srv.label.replace(" — Default", "")}
-                  </p>
-                  {active && <div className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#e8a020]" />}
+                  Sources
+                </span>
+                <button
+                  onClick={() => setServerPanelOpen(false)}
+                  className="flex items-center justify-center w-6 h-6 rounded-full hover:bg-white/10 transition-colors"
+                  style={{ color: "#666" }}
+                >
+                  <X size={12} />
                 </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3">
+                {orderedServers.map((srv) => {
+                  const active = srv.key === currentServer;
+                  const status = health[srv.key] ?? "unknown";
+                  return (
+                    <button
+                      key={srv.key}
+                      onClick={() => {
+                        pick(srv.key);
+                        setServerPanelOpen(false);
+                      }}
+                      className="flex min-h-[56px] flex-col items-start gap-1 rounded-xl px-3 py-2.5 text-left transition-colors"
+                      style={{
+                        background: active ? "rgba(232,160,32,0.12)" : "rgba(255,255,255,0.03)",
+                        border: active ? "0.75px solid rgba(232,160,32,0.4)" : "0.75px solid rgba(255,255,255,0.06)",
+                        opacity: status === "down" && !active ? 0.5 : 1,
+                      }}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          title={status === "ok" ? "Online" : status === "down" ? "Offline" : "Status unknown"}
+                          className={
+                            "shrink-0 h-1.5 w-1.5 rounded-full " +
+                            (status === "ok" ? "bg-emerald-400" : status === "down" ? "bg-red-400" : "bg-white/25")
+                          }
+                        />
+                        <span
+                          className="text-[12px] font-semibold truncate"
+                          style={{ color: active ? "#e8a020" : "rgba(255,255,255,0.8)" }}
+                        >
+                          {srv.short}
+                        </span>
+                      </span>
+                      <span className="text-[10px] uppercase tracking-[0.06em] text-white/40">
+                        {status === "down" ? "Offline" : srv.badges.join(" · ")}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -1031,6 +1132,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
               <InlinePlayer
                 mediaType="movie"
                 tmdbId={id!}
+                title={title}
+                imdbId={enriched?.imdbId ?? null}
                 currentServer={selectedServer}
                 onServerChange={setSelectedServer}
                 onClose={() => setMoviePlayerOpen(false)}
@@ -1172,6 +1275,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                   tmdbId={id!}
                   season={selectedSeason}
                   episode={selectedEpisode}
+                  title={`${title} · S${selectedSeason} E${selectedEpisode}`}
+                  imdbId={enriched?.imdbId ?? null}
                   currentServer={selectedServer}
                   onServerChange={setSelectedServer}
                   onClose={() => setSelectedEpisode(null)}
