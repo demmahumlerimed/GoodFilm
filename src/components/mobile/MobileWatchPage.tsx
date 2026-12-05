@@ -41,33 +41,19 @@ type EpisodeRow = {
 
 const SERVER_TAG: Partial<Record<ServerKey, string>> = {
   "111movies": "Fast",
-  videasy:     "HD",
-  streamvault: "HD",
   superembed:  "HD",
   embedmaster: "HD",
-  embedsu:     "Backup",
-  autoembed:   "Backup",
-  vidking:     "4K",
   vidlinkpro:  "HD",
   vidfastpro:  "Fast",
-  vidsrcicu:   "Backup",
-  vidsrcxyz:   "Backup",
   twoembed:    "Backup",
 };
 
 const SHORT_LABEL: Partial<Record<ServerKey, string>> = {
   "111movies": "111Movies",
-  videasy:     "Videasy",
-  streamvault: "StreamVault",
   superembed:  "SuperEmbed",
   embedmaster: "EmbedMaster",
-  embedsu:     "Embed.su",
-  autoembed:   "AutoEmbed",
-  vidking:     "VidKing",
   vidlinkpro:  "VidLink",
   vidfastpro:  "VidFast",
-  vidsrcicu:   "VidSrc ICU",
-  vidsrcxyz:   "VidSrc XYZ",
   twoembed:    "2Embed",
 };
 
@@ -80,7 +66,7 @@ export function MobileWatchPage({
   payload: WatchPayload | null;
   onClose: () => void;
 }) {
-  const [selectedServer, setSelectedServer] = useState<ServerKey>("111movies");
+  const [selectedServer, setSelectedServer] = useState<ServerKey>(SERVERS[0].key);
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [localSeason, setLocalSeason] = useState(payload?.season ?? 1);
@@ -94,7 +80,7 @@ export function MobileWatchPage({
     if (!payload) return;
     setLocalSeason(payload.season ?? 1);
     setLocalEpisode(payload.episode ?? 1);
-    setSelectedServer("111movies");
+    setSelectedServer(SERVERS[0].key);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
   }, [payload?.tmdbId]);

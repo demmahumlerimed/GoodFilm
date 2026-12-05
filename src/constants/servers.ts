@@ -1,9 +1,7 @@
 import type { MediaType } from "../types";
 
 export type ServerKey =
-  | "111movies" | "videasy" | "streamvault"
-  | "embedmaster" | "embedsu" | "autoembed"
-  | "vidking" | "vidlinkpro" | "vidfastpro" | "vidsrcxyz" | "vidsrcicu" | "twoembed"
+  | "vidlinkpro" | "vidfastpro" | "twoembed" | "embedmaster" | "111movies"
   | "superembed";
 
 export type ServerConfig = {
@@ -17,69 +15,15 @@ export type ServerConfig = {
   }) => string;
 };
 
+// SERVERS[0] is the default everywhere. Every host a server loads or redirects
+// to must also be in vercel.json's CSP frame-src, or the browser blocks the frame.
+// Removed 2026-12 (domains dead: NXDOMAIN / SERVFAIL / parked): videasy,
+// streamvault, embedsu, autoembed, vidking, vidsrcxyz, vidsrcicu.
 export const SERVERS: ServerConfig[] = [
-  // ── Tier 1: Production-tested working ─────────────────────────────────────
-  {
-    key: "111movies",
-    label: "111movies — Default",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://111movies.net/tv/${tmdbId}/${season}/${episode}?autoplay=1`
-        : `https://111movies.net/movie/${tmdbId}?autoplay=1`,
-  },
-  {
-    key: "videasy",
-    label: "Videasy",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://player.videasy.net/tv/${tmdbId}/${season}/${episode}`
-        : `https://player.videasy.net/movie/${tmdbId}`,
-  },
-  {
-    key: "streamvault",
-    label: "StreamVault",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://streamvaultsrc.click/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://streamvaultsrc.click/embed/movie/${tmdbId}`,
-  },
-
-  // ── Tier 2: Unverified / may work ─────────────────────────────────────────
-  {
-    key: "embedmaster",
-    label: "EmbedMaster",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://embedmaster.link/tv/${tmdbId}/${season}/${episode}`
-        : `https://embedmaster.link/movie/${tmdbId}`,
-  },
-  {
-    key: "embedsu",
-    label: "Embed.su",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://embed.su/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://embed.su/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "autoembed",
-    label: "AutoEmbed",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://player.autoembed.cc/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://player.autoembed.cc/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "vidking",
-    label: "VidKing",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://www.vidking.net/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://www.vidking.net/embed/movie/${tmdbId}`,
-  },
+  // ── Tier 1: verified working ──────────────────────────────────────────────
   {
     key: "vidlinkpro",
-    label: "Vidlink Pro",
+    label: "Vidlink Pro — Default",
     buildUrl: ({ type, tmdbId, season, episode }) =>
       type === "tv"
         ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`
@@ -90,24 +34,8 @@ export const SERVERS: ServerConfig[] = [
     label: "VidFast Pro",
     buildUrl: ({ type, tmdbId, season, episode }) =>
       type === "tv"
-        ? `https://vidfast.net/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidfast.net/movie/${tmdbId}`,
-  },
-  {
-    key: "vidsrcxyz",
-    label: "Vidsrc XYZ",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidsrc.xyz/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "vidsrcicu",
-    label: "VidSrc ICU",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidsrc.icu/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidsrc.icu/embed/movie/${tmdbId}`,
+        ? `https://vidfast.vc/tv/${tmdbId}/${season}/${episode}`
+        : `https://vidfast.vc/movie/${tmdbId}`,
   },
   {
     key: "twoembed",
@@ -117,8 +45,28 @@ export const SERVERS: ServerConfig[] = [
         ? `https://www.2embed.stream/embed/tv/${tmdbId}/${season}/${episode}`
         : `https://www.2embed.stream/embed/movie/${tmdbId}`,
   },
+  {
+    key: "embedmaster",
+    label: "EmbedMaster",
+    // Redirects to embdmstrplayer.com
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://embedmaster.link/tv/${tmdbId}/${season}/${episode}`
+        : `https://embedmaster.link/movie/${tmdbId}`,
+  },
 
-  // ── Tier 3: Production-blocked ────────────────────────────────────────────
+  // ── Tier 2: unverified ────────────────────────────────────────────────────
+  {
+    key: "111movies",
+    label: "111movies",
+    // Redirects to player.vidmario.net
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://111movies.net/tv/${tmdbId}/${season}/${episode}?autoplay=1`
+        : `https://111movies.net/movie/${tmdbId}?autoplay=1`,
+  },
+
+  // ── Tier 3: production-blocked ────────────────────────────────────────────
   // SuperEmbed: renders "This content is blocked. Contact the site owner to fix the issue." in production
   {
     key: "superembed",

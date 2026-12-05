@@ -383,7 +383,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   const [selectedSeason, setSelectedSeason] = useState(1);
   const [selectedEpisode, setSelectedEpisode] = useState<number | null>(null);
   const [moviePlayerOpen, setMoviePlayerOpen] = useState(false);
-  const [selectedServer, setSelectedServer] = useState<ServerKey>("111movies");
+  const [selectedServer, setSelectedServer] = useState<ServerKey>(SERVERS[0].key);
 
   // Person modal
 

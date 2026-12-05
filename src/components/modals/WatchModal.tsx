@@ -49,17 +49,10 @@ type WatchPayload = {
 // Tagging for "quality hints" shown on each server row.
 const SERVER_META: Partial<Record<ServerKey, { tag?: string }>> = {
   "111movies": { tag: "HD · Fast" },
-  videasy: { tag: "HD" },
-  streamvault: { tag: "HD" },
   superembed: { tag: "HD · Multi-Lang" },
   embedmaster: { tag: "HD" },
-  embedsu: { tag: "Backup" },
-  autoembed: { tag: "Backup" },
-  vidking: { tag: "4K · HD" },
   vidlinkpro: { tag: "HD" },
   vidfastpro: { tag: "Fast" },
-  vidsrcicu: { tag: "Backup" },
-  vidsrcxyz: { tag: "Backup" },
   twoembed: { tag: "Backup" },
 };
 
@@ -109,7 +102,7 @@ export function WatchModal({
   payload: WatchPayload | null;
   onClose: () => void;
 }) {
-  const [selectedServer, setSelectedServer] = useState<ServerKey>("111movies");
+  const [selectedServer, setSelectedServer] = useState<ServerKey>(SERVERS[0].key);
   const [iframeKey, setIframeKey] = useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
@@ -195,12 +188,10 @@ export function WatchModal({
 
   const { primary, backup } = useMemo(() => {
     const primaryKeys = new Set<ServerKey>([
-      "111movies",
-      "videasy",
-      "streamvault",
-      "vidking",
       "vidlinkpro",
       "vidfastpro",
+      "twoembed",
+      "embedmaster",
     ]);
     return {
       primary: SERVERS.filter((s) => primaryKeys.has(s.key)),
@@ -280,7 +271,7 @@ export function WatchModal({
   // Reset + keyboard shortcuts
   useEffect(() => {
     if (!open) return;
-    setSelectedServer("111movies");
+    setSelectedServer(SERVERS[0].key);
     setIframeKey((k) => k + 1);
     setReportOpen(false);
     setServerDrawerOpen(false);

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Phosphor } from "@lucasmarkes/hairline/react";
+import { SERVERS, type ServerKey } from "./constants/servers";
 import {
   Bookmark,
   Check,
@@ -978,124 +979,6 @@ function ActivitySection({ library }: { library: UserLibrary }) {
   );
 }
 
-
-// ── Server config ────────────────────────────────────────────────────────────
-type ServerKey = "111movies" | "videasy" | "superembed" | "embedmaster" | "embedsu" | "autoembed" | "vidking" | "vidlinkpro" | "vidfastpro" | "vidsrcicu" | "vidsrcxyz" | "twoembed";
-type ServerConfig = {
-  key: ServerKey;
-  label: string;
-  badges?: string[];
-  buildUrl: (args: { type: MediaType; tmdbId: number | string; season?: number; episode?: number }) => string;
-};
-const SERVERS: ServerConfig[] = [
-    {
-    key: "111movies",
-    label: "111movies— Default",
-    badges: ["Fast"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://111movies.net/tv/${tmdbId}/${season}/${episode}?autoplay=1`
-        : `https://111movies.net/movie/${tmdbId}?autoplay=1`,
-},
-  {
-    key: "videasy",
-    label: "Videasy",
-    badges: ["Fast", "HD"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://player.videasy.net/tv/${tmdbId}/${season}/${episode}`
-        : `https://player.videasy.net/movie/${tmdbId}`,
-  },
-  {
-    key: "superembed",
-    label: "SuperEmbed",
-    badges: ["HD"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://multiembed.mov/?video_id=${tmdbId}&tmdb=1&s=${season}&e=${episode}`
-        : `https://multiembed.mov/?video_id=${tmdbId}&tmdb=1`,
-  },
-  {
-    key: "embedmaster",
-    label: "EmbedMaster",
-    badges: ["HD"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://embedmaster.link/tv/${tmdbId}/${season}/${episode}`
-        : `https://embedmaster.link/movie/${tmdbId}`,
-  },
-  {
-    key: "embedsu",
-    label: "Embed.su",
-    badges: ["Sub"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://embed.su/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://embed.su/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "autoembed",
-    label: "AutoEmbed",
-    badges: ["HD"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://player.autoembed.cc/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://player.autoembed.cc/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "vidking",
-    label: "VidKing",
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://www.vidking.net/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://www.vidking.net/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "vidlinkpro",
-    label: "Vidlink Pro",
-    badges: ["HD", "Sub"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidlink.pro/movie/${tmdbId}`,
-  },
-  {
-    key: "vidfastpro",
-    label: "VidFast Pro",
-    badges: ["Fast"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidfast.net/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidfast.net/movie/${tmdbId}`,
-  },
-  {
-    key: "vidsrcicu",
-    label: "VidSrc ICU",
-    badges: ["Sub", "Dub"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidsrc.icu/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidsrc.icu/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "vidsrcxyz",
-    label: "Vidsrc XYZ",
-    badges: ["HD"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://vidsrc.xyz/embed/movie/${tmdbId}`,
-  },
-  {
-    key: "twoembed",
-    label: "2Embed",
-    badges: ["Sub"],
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://www.2embed.stream/embed/tv/${tmdbId}/${season}/${episode}`
-        : `https://www.2embed.stream/embed/movie/${tmdbId}`,
-  },
-];
 
 // ── Watch Providers (Where to Watch) ─────────────────────────────────────────
 type WatchProvider = {
@@ -4743,7 +4626,7 @@ function DetailModal({
             clearSeasonEpisodes={clearSeasonEpisodes}
             continueToNextEpisode={continueToNextEpisode}
             onPlayEpisode={(ep) => {
-              const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || "111movies"; } catch { return "111movies"; } })();
+              const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || SERVERS[0].key; } catch { return SERVERS[0].key; } })();
               const server = SERVERS.find(s => s.key === serverKey) ?? SERVERS[0];
               const url = server.buildUrl({ type: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
               onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number, posterPath, backdropPath });
@@ -4977,7 +4860,7 @@ function DetailModal({
                 const openEpPicker = (ep: Episode) => {
                   setCurrentEpisode(item.id, ep.episode_number, selectedSeason);
                   setSelectedEpisode(ep.episode_number);
-                  const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || "111movies"; } catch { return "111movies"; } })();
+                  const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || SERVERS[0].key; } catch { return SERVERS[0].key; } })();
                   const server = SERVERS.find(s => s.key === serverKey) ?? SERVERS[0];
                   const url = server.buildUrl({ type: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
                   onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number, posterPath, backdropPath });
@@ -5252,7 +5135,7 @@ function DetailModal({
           clearSeasonEpisodes={clearSeasonEpisodes}
           continueToNextEpisode={continueToNextEpisode}
           onPlayEpisode={(ep) => {
-            const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || "111movies"; } catch { return "111movies"; } })();
+            const serverKey = (() => { try { return (localStorage.getItem("gf_preferred_server") as ServerKey) || SERVERS[0].key; } catch { return SERVERS[0].key; } })();
             const server = SERVERS.find(s => s.key === serverKey) ?? SERVERS[0];
             const url = server.buildUrl({ type: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number });
             onOpenWatch({ url, title, mediaType: "tv", tmdbId: item.id, season: selectedSeason, episode: ep.episode_number, posterPath, backdropPath });
