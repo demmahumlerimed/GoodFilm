@@ -291,7 +291,10 @@ export async function fetchTmdbMedia(
   id: number | string
 ): Promise<EnrichedMedia> {
   const tmdbPath = mediaType === "movie" ? `/movie/${id}` : `/tv/${id}`;
-  const raw = await tmdbFetch<TMDbDetailRaw>(tmdbPath, { append_to_response: APPEND });
+  // High priority — this is the detail page the user is actively waiting on,
+  // not background list/logo fetches, so it should jump ahead of whatever
+  // Home traffic is still queued on the shared concurrency limiter.
+  const raw = await tmdbFetch<TMDbDetailRaw>(tmdbPath, { append_to_response: APPEND }, 10);
   return buildFromRaw(mediaType, raw);
 }
 
