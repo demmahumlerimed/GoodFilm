@@ -2382,38 +2382,44 @@ const PosterCard = React.memo(function PosterCard({
   const year = "mediaType" in item ? item.year : getYear(item);
   const rating = "rating" in item ? item.rating : item.vote_average;
   const [logoData, setLogoData] = useState<{ path: string | null; width: number; height: number }>({ path: null, width: 0, height: 0 });
-  const [glowColor, setGlowColor] = useState<string>("rgba(239,180,63,0.0)");
+  // Fixed accent glow — a canvas color-sample used to live here, fetching a
+  // second copy of the poster via a crossOrigin="anonymous" Image() to read
+  // its average pixel color. image.tmdb.org never sends CORS headers, so
+  // that fetch failed 100% of the time, for every card, on every page view:
+  // a guaranteed-dead request that still cost a full duplicate image
+  // download per poster and spammed the console with CORS errors.
+  const glowColor = "rgba(232,160,32,0.45)";
   const [hovered, setHovered] = useState(false);
 
+  // Cards aren't virtualized — every rail mounts every card immediately, even
+  // ones off-screen. Gate the per-card logo fetch (a separate TMDB request
+  // per poster) behind visibility so only cards actually scrolled into view
+  // fire it, instead of ~100+ of them firing on Home at once and queuing
+  // behind each other for the shared TMDB request slots.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [isNearViewport, setIsNearViewport] = useState(false);
   useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setIsNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "300px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isNearViewport) return;
     let cancelled = false;
-    setLogoData({ path: null, width: 0, height: 0 });
     fetchTMDBLogoPath(mediaType, item.id).then((data) => { if (!cancelled) setLogoData(data); });
     return () => { cancelled = true; };
-  }, [mediaType, item.id]);
-
-  // Extract color from poster for glow effect — skip on mobile for perf
-  useEffect(() => {
-    if (IS_MOBILE) return;
-    const imgSrc = posterPath || backdropPath;
-    if (!imgSrc) return;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = imgSrc?.startsWith("http") ? imgSrc : `${POSTER_BASE}${imgSrc}`;
-    img.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 4; canvas.height = 4;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 4, 4);
-        const d = ctx.getImageData(0, 0, 4, 4).data;
-        let r = 0, g = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; n++; }
-        if (n) setGlowColor(`rgba(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)},0.55)`);
-      } catch {}
-    };
-  }, [posterPath, backdropPath]);
+  }, [mediaType, item.id, isNearViewport]);
 
   const sizeClasses =
     size === "large"
@@ -2424,6 +2430,7 @@ const PosterCard = React.memo(function PosterCard({
 
   return (
     <motion.div
+      ref={cardRef}
       onHoverStart={USE_SIMPLE_ANIMATIONS ? undefined : () => setHovered(true)}
       onHoverEnd={USE_SIMPLE_ANIMATIONS ? undefined : () => setHovered(false)}
       whileHover={USE_SIMPLE_ANIMATIONS ? undefined : { y: -5, scale: 1.02 }}

@@ -48,11 +48,20 @@ const _inFlight = new Map<string, Promise<unknown>>();
 
 const MAX_CONCURRENT = 6;
 let _active = 0;
-const _queue: Array<() => void> = [];
+// Higher priority jumps ahead of what's already queued — without this, a
+// detail-page fetch issued while ~100+ Home-page list/logo requests are
+// still queued/retrying has to wait behind all of them, which can look like
+// the detail page is stuck for tens of seconds.
+const _queue: Array<{ resolve: () => void; priority: number }> = [];
 
-async function withSlot<T>(task: () => Promise<T>): Promise<T> {
+async function withSlot<T>(task: () => Promise<T>, priority = 0): Promise<T> {
   if (_active >= MAX_CONCURRENT) {
-    await new Promise<void>(resolve => _queue.push(resolve)); // slot is handed over, count unchanged
+    await new Promise<void>(resolve => {
+      const insertAt = _queue.findIndex(q => q.priority < priority);
+      const entry = { resolve, priority };
+      if (insertAt === -1) _queue.push(entry);
+      else _queue.splice(insertAt, 0, entry);
+    }); // slot is handed over, count unchanged
   } else {
     _active++;
   }
@@ -60,7 +69,7 @@ async function withSlot<T>(task: () => Promise<T>): Promise<T> {
     return await task();
   } finally {
     const next = _queue.shift();
-    if (next) next();
+    if (next) next.resolve();
     else _active--;
   }
 }
@@ -92,11 +101,11 @@ async function fetchOnce<T>(url: string, path: string): Promise<T> {
   }
 }
 
-async function fetchWithRetry<T>(url: string, path: string): Promise<T> {
+async function fetchWithRetry<T>(url: string, path: string, priority = 0): Promise<T> {
   const MAX_ATTEMPTS = 4;
   for (let attempt = 1; ; attempt++) {
     try {
-      return await withSlot(() => fetchOnce<T>(url, path));
+      return await withSlot(() => fetchOnce<T>(url, path), priority);
     } catch (err) {
       // Retry only what can succeed later: rate limits, server errors, network/timeouts.
       const status = err instanceof TmdbHttpError ? err.status : 0;
@@ -111,7 +120,8 @@ async function fetchWithRetry<T>(url: string, path: string): Promise<T> {
 
 export async function tmdbFetch<T>(
   path: string,
-  params?: Record<string, string | number | undefined>
+  params?: Record<string, string | number | undefined>,
+  priority = 0
 ): Promise<T> {
   const url = buildUrl(path, params);
   const hit = _tmdbCache.get(url);
@@ -120,7 +130,7 @@ export async function tmdbFetch<T>(
   const pending = _inFlight.get(url);
   if (pending) return pending as Promise<T>;
 
-  const request = fetchWithRetry<T>(url, path)
+  const request = fetchWithRetry<T>(url, path, priority)
     .then((data) => {
       const ttl = path.includes("/search/") ? 60_000 : 300_000;
       _tmdbCache.set(url, { data, exp: Date.now() + ttl });
