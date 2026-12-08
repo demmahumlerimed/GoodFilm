@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link, NavLink } from "react-router-dom";
-import { Film, ArrowLeft, Star, Play, Plus, X, Cloud, ExternalLink, Eye, Home, Tv, Wand2, Search, Check, BookmarkCheck, Heart, Sparkles } from "lucide-react";
+import { Film, ArrowLeft, Star, Play, Plus, X, ExternalLink, Eye, Home, Tv, Wand2, Search, Check, BookmarkCheck, Heart, Sparkles } from "lucide-react";
 import { fetchTmdbMedia, fetchOmdbSupplement, type EnrichedMedia } from "../services/mediaEnrichment";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
 import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
@@ -9,6 +9,7 @@ import { firstHealthyServer, useServerHealth } from "../hooks/useServerHealth";
 import { useSubtitles } from "../hooks/useSubtitles";
 import { AnimatePresence, motion } from "framer-motion";
 import { StreamLoader } from "../components/player/StreamLoader";
+import { FailoverToast } from "../components/player/FailoverToast";
 import { loadLibrary, saveLibrary } from "../utils/storage";
 import { supabase, uploadLibraryToCloud, getStoredSupabaseUser } from "../services/supabase";
 
@@ -201,6 +202,7 @@ function InlinePlayer({
 }) {
   const [serverPanelOpen, setServerPanelOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [failoverToast, setFailoverToast] = useState<{ from: string; to: string } | null>(null);
   const health = useServerHealth(true);
   const subtitle = useSubtitles(imdbId, season, episode);
   // Once the viewer picks a server, health updates no longer override it
@@ -238,162 +240,190 @@ function InlinePlayer({
     if (next !== currentServer) onServerChange(next);
   }, [health, currentServer, onServerChange]);
 
+  // Auto-failover, cinelite-style: after 10s of still loading, move to the
+  // next server automatically instead of waiting for the viewer to notice.
+  useEffect(() => {
+    if (!loading || orderedServers.length < 2) return;
+    const t = window.setTimeout(() => {
+      if (!nextServer || nextServer.key === currentServer) return;
+      setFailoverToast({ from: shortLabel, to: nextServer.short });
+      onServerChange(nextServer.key);
+    }, 10_000);
+    return () => window.clearTimeout(t);
+  }, [loading, currentServer, nextServer, orderedServers.length, onServerChange, shortLabel]);
+
+  useEffect(() => {
+    if (!failoverToast) return;
+    const t = window.setTimeout(() => setFailoverToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [failoverToast]);
+
   return (
-    <div
-      className="relative w-full overflow-hidden animate-fade-up"
-      style={{
-        paddingBottom: "56.25%",
-        background: "#050505",
-        boxShadow: "0 0 0 1px rgba(232,160,32,0.18), 0 32px 96px rgba(0,0,0,0.9)",
-      }}
-    >
-      <iframe
-        key={url}
-        src={url}
-        className="absolute inset-0 w-full h-full"
-        allowFullScreen
-        allow="autoplay; fullscreen; picture-in-picture"
-        style={{ border: "none" }}
-        onLoad={() => setLoading(false)}
-      />
-
-      {/* Viewfinder corner brackets — the frame's new identity, in place of rounded corners */}
-      {([
-        ["top-2 left-2", "border-t border-l"],
-        ["top-2 right-2", "border-t border-r"],
-        ["bottom-2 left-2", "border-b border-l"],
-        ["bottom-2 right-2", "border-b border-r"],
-      ] as const).map(([pos, edges]) => (
-        <div
-          key={pos}
-          className={`pointer-events-none absolute z-20 h-5 w-5 ${pos} ${edges}`}
-          style={{ borderColor: "rgba(232,160,32,0.55)" }}
-        />
-      ))}
-
-      <AnimatePresence>
-        {loading && (
-          <StreamLoader
-            key={url}
-            serverName={server.short}
-            nextServerName={nextServer?.key !== currentServer ? nextServer?.short : undefined}
-            onTryNext={() => nextServer && pick(nextServer.key)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Top bar: back + source chip (left) · centered title · open-in-window (right) —
-          kept entirely in the top strip so nothing overlaps the iframe's own bottom
-          control bar (seek, CC, settings, fullscreen all live there). */}
-      <div
-        className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
-        style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.75), transparent)" }}
+    <div className="flex w-full items-stretch gap-3 animate-fade-up">
+      <motion.div
+        layout
+        transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+        className="relative min-w-0 flex-1 overflow-hidden rounded-2xl"
+        style={{
+          aspectRatio: "16 / 9",
+          background: "#050505",
+          boxShadow: "0 0 0 1px rgba(232,160,32,0.22), 0 0 40px rgba(232,160,32,0.07), 0 32px 96px rgba(0,0,0,0.9)",
+        }}
       >
-        <button
-          onClick={onClose}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/15"
-          style={{ color: "#fff" }}
-          aria-label="Back"
-        >
-          <ArrowLeft size={18} />
-        </button>
+        <AnimatePresence mode="sync">
+          <motion.iframe
+            key={url}
+            src={url}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0 w-full h-full"
+            allowFullScreen
+            allow="autoplay; fullscreen; picture-in-picture"
+            style={{ border: "none" }}
+            onLoad={() => setLoading(false)}
+          />
+        </AnimatePresence>
 
-        <button
-          onClick={() => setServerPanelOpen((v) => !v)}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-all"
-          style={{
-            background: serverPanelOpen ? "rgba(232,160,32,0.18)" : "rgba(0,0,0,0.5)",
-            backdropFilter: "blur(16px)",
-            border: serverPanelOpen
-              ? "0.75px solid rgba(232,160,32,0.45)"
-              : "0.75px solid rgba(255,255,255,0.13)",
-            color: "#e8a020",
-          }}
-          title="Switch source"
+        <AnimatePresence>
+          {loading && (
+            <StreamLoader
+              key={url}
+              serverName={server.short}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Top bar: back + source chip (left) · centered title · open-in-window (right) —
+            kept entirely in the top strip so nothing overlaps the iframe's own bottom
+            control bar (seek, CC, settings, fullscreen all live there). */}
+        <div
+          className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
+          style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.75), transparent)" }}
         >
-          <Cloud size={13} />
-          <span
-            className="hidden text-[11px] font-semibold sm:inline"
-            style={{ color: serverPanelOpen ? "#e8a020" : "rgba(255,255,255,0.7)" }}
+          <button
+            onClick={onClose}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
+            style={{ color: "#fff" }}
+            aria-label="Back"
           >
-            {shortLabel}
-          </span>
-        </button>
+            <ArrowLeft size={18} />
+          </button>
 
-        <p className="min-w-0 flex-1 truncate text-center text-[13px] font-semibold text-white/90">
-          {title}
-        </p>
+          <p className="min-w-0 flex-1 truncate text-center text-[13px] font-semibold text-white/90">
+            {title}
+          </p>
 
-        <button
-          onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all hover:bg-white/10"
-          style={{
-            background: "rgba(0,0,0,0.5)",
-            backdropFilter: "blur(16px)",
-            border: "0.75px solid rgba(255,255,255,0.13)",
-            color: "rgba(255,255,255,0.6)",
-          }}
-          title="Open in new window"
-        >
-          <ExternalLink size={13} />
-        </button>
-      </div>
+          <button
+            onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
+            style={{
+              background: "rgba(0,0,0,0.5)",
+              backdropFilter: "blur(16px)",
+              border: "0.75px solid rgba(255,255,255,0.13)",
+              color: "rgba(255,255,255,0.6)",
+            }}
+            title="Open in new window"
+          >
+            <ExternalLink size={13} />
+          </button>
 
-      {/* Server picker — bottom sheet, slides up from the source chip it belongs to */}
+          <button
+            onClick={() => setServerPanelOpen((v) => !v)}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
+            style={{
+              background: serverPanelOpen ? "rgba(232,160,32,0.18)" : "rgba(0,0,0,0.5)",
+              backdropFilter: "blur(16px)",
+              border: serverPanelOpen
+                ? "0.75px solid rgba(232,160,32,0.45)"
+                : "0.75px solid rgba(255,255,255,0.13)",
+              color: "#e8a020",
+            }}
+            title="Switch source"
+          >
+            <span className="relative flex h-1.5 w-1.5 shrink-0">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e8a020] opacity-60" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#e8a020]" />
+            </span>
+            <span
+              className="hidden text-[11px] font-semibold sm:inline"
+              style={{ color: serverPanelOpen ? "#e8a020" : "rgba(255,255,255,0.7)" }}
+            >
+              {shortLabel}
+            </span>
+          </button>
+        </div>
+
+        {/* Failover toast — cinelite-style */}
+        <AnimatePresence>
+          {failoverToast && (
+            <div className="absolute right-3 top-14 z-30">
+              <FailoverToast from={failoverToast.from} to={failoverToast.to} />
+            </div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+
+      {/* Sources — a real layout sibling (not an overlay), so it sits genuinely
+          outside the iframe with zero overlap: opening it shrinks the player
+          via flex-1, it never covers any part of the video. */}
       <AnimatePresence>
         {serverPanelOpen && (
-          <>
+          <motion.aside
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 280, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="shrink-0 overflow-hidden rounded-2xl"
+          >
             <div
-              className="absolute inset-0 z-10"
-              onClick={() => setServerPanelOpen(false)}
-            />
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-x-0 bottom-0 z-20 max-h-[75%] overflow-y-auto rounded-t-2xl"
+              className="flex h-full w-[280px] flex-col overflow-y-auto"
               style={{
                 background: "rgba(4,4,4,0.97)",
-                backdropFilter: "blur(32px)",
-                borderTop: "0.75px solid rgba(255,255,255,0.08)",
-                boxShadow: "0 -16px 48px rgba(0,0,0,0.6)",
+                border: "0.75px solid rgba(255,255,255,0.08)",
+                boxShadow: "0 16px 48px rgba(0,0,0,0.5)",
               }}
             >
-              <div className="flex justify-center pt-2.5 pb-1">
-                <div className="h-1 w-10 rounded-full" style={{ background: "rgba(255,255,255,0.18)" }} />
-              </div>
               <div
-                className="flex items-center justify-between px-4 py-2"
+                className="flex shrink-0 items-center justify-between px-4 py-2"
                 style={{ borderBottom: "0.75px solid rgba(255,255,255,0.06)" }}
               >
-                <span
-                  className="text-[10px] font-semibold uppercase"
-                  style={{ color: "#555", letterSpacing: "1.4px" }}
-                >
-                  Sources
-                </span>
+                <div>
+                  <span
+                    className="text-[10px] font-semibold uppercase"
+                    style={{ color: "#555", letterSpacing: "1.4px" }}
+                  >
+                    Sources
+                  </span>
+                  <div className="mt-0.5 text-[12px] font-semibold text-white/70 whitespace-nowrap">
+                    Playing from {server.short}
+                  </div>
+                </div>
                 <button
                   onClick={() => setServerPanelOpen(false)}
-                  className="flex items-center justify-center w-6 h-6 rounded-full hover:bg-white/10 transition-colors"
+                  className="flex items-center justify-center w-6 h-6 rounded-full hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
                   style={{ color: "#666" }}
                 >
                   <X size={12} />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3">
-                {orderedServers.map((srv) => {
+              <div className="flex flex-col gap-1.5 p-3">
+                {orderedServers.map((srv, i) => {
                   const active = srv.key === currentServer;
                   const status = health[srv.key] ?? "unknown";
                   return (
-                    <button
+                    <motion.button
                       key={srv.key}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, delay: i * 0.02, ease: [0.22, 1, 0.36, 1] }}
                       onClick={() => {
                         pick(srv.key);
                         setServerPanelOpen(false);
                       }}
-                      className="flex min-h-[56px] flex-col items-start gap-1 rounded-xl px-3 py-2.5 text-left transition-colors"
+                      className="flex w-full min-h-[56px] flex-col items-start gap-1 rounded-xl px-3 py-2.5 text-left transition-all hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
                       style={{
                         background: active ? "rgba(232,160,32,0.12)" : "rgba(255,255,255,0.03)",
                         border: active ? "0.75px solid rgba(232,160,32,0.4)" : "0.75px solid rgba(255,255,255,0.06)",
@@ -415,15 +445,31 @@ function InlinePlayer({
                           {srv.short}
                         </span>
                       </span>
-                      <span className="text-[10px] uppercase tracking-[0.06em] text-white/40">
-                        {status === "down" ? "Offline" : srv.badges.join(" · ")}
+                      <span className="flex flex-wrap items-center gap-1">
+                        {status === "down" && (
+                          <span className="rounded-full border border-red-400/40 bg-red-400/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.08em] text-red-400">
+                            Failed
+                          </span>
+                        )}
+                        {srv.badges.map((b) => (
+                          <span
+                            key={b}
+                            className="rounded-full border px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.08em]"
+                            style={{
+                              borderColor: active ? "rgba(232,160,32,0.4)" : "rgba(255,255,255,0.1)",
+                              color: active ? "#e8a020" : "rgba(255,255,255,0.45)",
+                            }}
+                          >
+                            {b}
+                          </span>
+                        ))}
                       </span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
-            </motion.div>
-          </>
+            </div>
+          </motion.aside>
         )}
       </AnimatePresence>
     </div>
@@ -1063,7 +1109,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                   {/* Watch Now — primary amber fill */}
                   <button
                     onClick={handleWatchNow}
-                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-bold transition-all hover:brightness-110 active:scale-[0.97]"
+                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-bold transition-all hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]"
                     style={{ background: "#e8a020", color: "#000" }}
                   >
                     <Play size={13} fill="currentColor" strokeWidth={0} />
@@ -1073,7 +1119,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                   {/* Watchlist */}
                   <button
                     onClick={toggleWatchlist}
-                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-semibold transition-all active:scale-[0.97]"
+                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-semibold transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]/60"
                     style={
                       isInWatchlist
                         ? { background: "rgba(232,160,32,0.1)", color: "#e8a020", border: "0.75px solid rgba(232,160,32,0.3)" }
@@ -1089,7 +1135,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                   {/* Watched */}
                   <button
                     onClick={toggleWatched}
-                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-semibold transition-all active:scale-[0.97]"
+                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-semibold transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]/60"
                     style={
                       isWatched
                         ? { background: "rgba(74,222,128,0.08)", color: "rgb(74,222,128)", border: "0.75px solid rgba(74,222,128,0.28)" }

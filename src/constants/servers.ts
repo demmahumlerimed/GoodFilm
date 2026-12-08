@@ -1,8 +1,8 @@
 import type { MediaType } from "../types";
 
 export type ServerKey =
-  | "vidlinkpro" | "vidfastpro" | "embedmaster" | "111movies"
-  | "superembed";
+  | "vidyst" | "vidlinkpro" | "vidfastpro"
+  | "vidora" | "cinesrc" | "vidqueen" | "vidgold" | "bingeapi" | "cinelite";
 
 export type ServerConfig = {
   key: ServerKey;
@@ -29,14 +29,27 @@ const VIDLINK_PARAMS =
 
 // SERVERS[0] is the default everywhere. Every host a server loads or redirects
 // to must also be in vercel.json's CSP frame-src, or the browser blocks the frame.
-// Removed 2026-12 (domains dead: NXDOMAIN / SERVFAIL / parked): videasy,
-// streamvault, embedsu, autoembed, vidking, vidsrcxyz, vidsrcicu.
-// Removed 2026-12 (ads): twoembed (2embed.stream).
+// Removed 2026-12: embedmaster, 111movies, superembed — kept Vidy (default),
+// VidLink Pro, and VidFast Pro, plus Vidora/CineSrc/VidQueen/VidGold/BingeAPI/CineLite.
+// Note: "AniList FebBox" wasn't its own provider with its own docs — CineLite's
+// own docs (embed.cinelite.xyz) cover both an AniList-id anime route and a
+// FebBox-token sync event, which is likely what was meant; no separate
+// standalone "AniList FebBox" embed API was found.
 export const SERVERS: ServerConfig[] = [
-  // ── Tier 1: verified working ──────────────────────────────────────────────
+  {
+    key: "vidyst",
+    label: "Vidy",
+    short: "Vidy",
+    badges: ["HD", "Fast"],
+    // Docs: https://www.vidy.st/#docs — /movie/{tmdbId}, /tv/{tmdbId}/{season}/{episode}
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://vidy.st/tv/${tmdbId}/${season}/${episode}?color=e8a020&autoplay=true&nextEpisode=true&episodeSelector=true&autoplayNextEpisode=true`
+        : `https://vidy.st/movie/${tmdbId}?color=e8a020&autoplay=true`,
+  },
   {
     key: "vidlinkpro",
-    label: "Vidlink Pro — Default",
+    label: "Vidlink Pro",
     short: "VidLink",
     badges: ["HD", "Subs"],
     buildUrl: ({ type, tmdbId, season, episode, subUrl, subLabel }) => {
@@ -59,40 +72,77 @@ export const SERVERS: ServerConfig[] = [
         : `https://vidfast.vc/movie/${tmdbId}`,
   },
   {
-    key: "embedmaster",
-    label: "EmbedMaster",
-    short: "EmbedMaster",
+    key: "vidora",
+    label: "Vidora",
+    short: "Vidora",
+    badges: ["4K", "Subs"],
+    // Docs: https://vidora.ac/#docs — /movie/{tmdbId}, /tv/{tmdbId}/{season}/{episode}
+    buildUrl: ({ type, tmdbId, season, episode, subUrl, subLabel }) => {
+      const subParams = subUrl
+        ? `&sub_file=${encodeURIComponent(subUrl)}&sub_label=${encodeURIComponent(subLabel || "English")}`
+        : "";
+      return type === "tv"
+        ? `https://vidora.ac/tv/${tmdbId}/${season}/${episode}?primaryColor=e8a020&autoplay=true&nextbutton=true${subParams}`
+        : `https://vidora.ac/movie/${tmdbId}?primaryColor=e8a020&autoplay=true${subParams}`;
+    },
+  },
+  {
+    key: "cinesrc",
+    label: "CineSrc",
+    short: "CineSrc",
     badges: ["HD"],
-    // Redirects to embdmstrplayer.com
+    // Docs: https://cinesrc.st/docs — /embed/movie/{id}, /embed/tv/{id}?s=&e= (color needs %23 for #)
     buildUrl: ({ type, tmdbId, season, episode }) =>
       type === "tv"
-        ? `https://embedmaster.link/tv/${tmdbId}/${season}/${episode}`
-        : `https://embedmaster.link/movie/${tmdbId}`,
+        ? `https://cinesrc.st/embed/tv/${tmdbId}?s=${season}&e=${episode}&color=%23e8a020`
+        : `https://cinesrc.st/embed/movie/${tmdbId}?color=%23e8a020`,
   },
-
-  // ── Tier 2: unverified ────────────────────────────────────────────────────
   {
-    key: "111movies",
-    label: "111movies",
-    short: "111Movies",
-    badges: ["Fast"],
-    // Redirects to player.vidmario.net
+    key: "vidqueen",
+    label: "VidQueen",
+    short: "VidQueen",
+    badges: ["HD"],
+    // Docs: https://vidqueen.st/#embed — /embed/movie/{id}, /embed/tv/{id}/{season}/{episode}
     buildUrl: ({ type, tmdbId, season, episode }) =>
       type === "tv"
-        ? `https://111movies.net/tv/${tmdbId}/${season}/${episode}?autoplay=1`
-        : `https://111movies.net/movie/${tmdbId}?autoplay=1`,
+        ? `https://vidqueen.st/embed/tv/${tmdbId}/${season}/${episode}?autoplay=true&primarycolor=e8a020&autonext=true`
+        : `https://vidqueen.st/embed/movie/${tmdbId}?autoplay=true&primarycolor=e8a020`,
   },
-
-  // ── Tier 3: production-blocked ────────────────────────────────────────────
-  // SuperEmbed: renders "This content is blocked. Contact the site owner to fix the issue." in production
   {
-    key: "superembed",
-    label: "SuperEmbed",
-    short: "SuperEmbed",
-    badges: ["Multi-lang"],
+    key: "vidgold",
+    label: "VidGold",
+    short: "VidGold",
+    badges: ["HD"],
+    // Docs: https://vidgold.net/ — served from player.vidgold.net, not vidgold.net itself
     buildUrl: ({ type, tmdbId, season, episode }) =>
       type === "tv"
-        ? `https://multiembed.mov/?video_id=${tmdbId}&tmdb=1&s=${season}&e=${episode}`
-        : `https://multiembed.mov/?video_id=${tmdbId}&tmdb=1`,
+        ? `https://player.vidgold.net/embed/tv/${tmdbId}/${season}/${episode}?primarycolor=e8a020`
+        : `https://player.vidgold.net/embed/movie/${tmdbId}?primarycolor=e8a020`,
+  },
+  {
+    key: "bingeapi",
+    label: "BingeAPI",
+    short: "BingeAPI",
+    badges: ["4K", "Subs"],
+    // Docs: https://bingeapi.com/docs/ — served from bingeapi.st, not bingeapi.com
+    buildUrl: ({ type, tmdbId, season, episode, subUrl, subLabel }) => {
+      const subParams = subUrl
+        ? `&sub_url=${encodeURIComponent(subUrl)}&sub_label=${encodeURIComponent(subLabel || "Subtitles")}`
+        : "";
+      return type === "tv"
+        ? `https://bingeapi.st/embed/tv/${tmdbId}/${season}/${episode}?color=e8a020${subParams}`
+        : `https://bingeapi.st/embed/movie/${tmdbId}?color=e8a020${subParams}`;
+    },
+  },
+  {
+    key: "cinelite",
+    label: "CineLite",
+    short: "CineLite",
+    badges: ["HD"],
+    // Docs: https://embed.cinelite.xyz/ — /movie/{id}, /tv/{id}/{season}/{episode}
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://embed.cinelite.xyz/tv/${tmdbId}/${season}/${episode}?color=e8a020`
+        : `https://embed.cinelite.xyz/movie/${tmdbId}?color=e8a020`,
   },
 ];
