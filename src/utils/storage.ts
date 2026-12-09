@@ -13,16 +13,29 @@ import { buildDefaultProfile } from "./auth";
  * Reads UserLibrary from localStorage.
  * Falls back to defaultLibrary on any parse/corruption error.
  */
+function parseLibraryRaw(raw: string): UserLibrary {
+  const parsed = JSON.parse(raw);
+  return sanitizeLibrary(parsed?.library ?? parsed);
+}
+
 export function loadLibrary(): UserLibrary {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(BACKUP_KEY);
-    if (!raw) return defaultLibrary;
-    const parsed = JSON.parse(raw);
-    if (parsed?.library) return sanitizeLibrary(parsed.library);
-    return sanitizeLibrary(parsed);
-  } catch {
-    return defaultLibrary;
+  const primary = localStorage.getItem(STORAGE_KEY);
+  if (primary) {
+    try {
+      return parseLibraryRaw(primary);
+    } catch {
+      // Primary is corrupted — fall through to the backup copy below.
+    }
   }
+  const backup = localStorage.getItem(BACKUP_KEY);
+  if (backup) {
+    try {
+      return parseLibraryRaw(backup);
+    } catch {
+      return defaultLibrary;
+    }
+  }
+  return defaultLibrary;
 }
 
 /**

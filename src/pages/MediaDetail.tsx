@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { StreamLoader } from "../components/player/StreamLoader";
 import { FailoverToast } from "../components/player/FailoverToast";
 import { loadLibrary, saveLibrary } from "../utils/storage";
+import { keyFor } from "../utils/library";
 import { supabase, uploadLibraryToCloud, getStoredSupabaseUser } from "../services/supabase";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -604,10 +605,12 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     setUserRating(v);
     if (!id) return;
     const lib = loadLibrary();
+    const ratingKey = keyFor({ id: Number(id), mediaType });
     if (v === null) {
-      delete lib.ratings[`${mediaType}:${id}`];
+      delete lib.ratings[ratingKey];
     } else {
-      lib.ratings[`${mediaType}:${id}`] = v;
+      // Stored on the app-wide 0–10 scale (this picker is 1–5 half-star).
+      lib.ratings[ratingKey] = v * 2;
     }
     saveLibrary(lib);
     window.dispatchEvent(new Event("library-updated"));
@@ -685,7 +688,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     const lib = loadLibrary();
     setIsWatched(lib.watched.some((w) => w.id === Number(id) && w.mediaType === mediaType));
     setIsInWatchlist(lib.watchlist.some((w) => w.id === Number(id) && w.mediaType === mediaType));
-    setUserRating(lib.ratings[`${mediaType}:${id}`] ?? null);
+    const storedRating = lib.ratings[keyFor({ id: Number(id), mediaType })];
+    setUserRating(typeof storedRating === "number" ? storedRating / 2 : null);
     setWatchedEps(lib.watching[id]?.watchedEpisodesBySeason ?? {});
 
     fetchTmdbMedia(mediaType, id)

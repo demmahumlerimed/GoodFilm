@@ -3791,6 +3791,10 @@ export default function GoodFilmApp() {
   const cloudSyncReady = useRef(false);
   // Prevents upload on the very first render (before any user action)
   const isFirstRender = useRef(true);
+  // Which account's data `library` currently holds (null = guest/unattributed).
+  // Switching to a different account must never upload the previous owner's
+  // local data into the new account's cloud row.
+  const libraryOwnerId = useRef<string | null>(null);
 
   const [featured, setFeatured] = useState<MediaItem | null>(null);
   const [trendingMovies, setTrendingMovies] = useState<MediaItem[]>([]);
@@ -3942,16 +3946,28 @@ export default function GoodFilmApp() {
     const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user?.id && session.user.email) {
         const user: CloudUser = { id: session.user.id, email: session.user.email, provider: "supabase" };
+        if (libraryOwnerId.current && libraryOwnerId.current !== user.id) {
+          // In-memory library belongs to a different, previously-authenticated
+          // account — never let it carry over and get uploaded into this one.
+          setLibrary(defaultLibrary);
+        }
         setCurrentUser(user);
         // Cloud library download is handled by the currentUser useEffect below,
-        // which also sets cloudSyncReady. Avoid duplicate download here.
-      } else {
-        // Supabase-triggered sign-out (session expiry, signOut() call, etc.)
+        // which also sets cloudSyncReady and libraryOwnerId. Avoid duplicate
+        // download here.
+      } else if (event === "SIGNED_OUT") {
+        // A real, explicit sign-out — safe to clear the local library.
         setCurrentUser(null);
         setLibrary(defaultLibrary);
         saveLibrary(defaultLibrary);
         cloudSyncReady.current = false;
         isFirstRender.current = true;
+        libraryOwnerId.current = null;
+      } else {
+        // Any other session-less event (e.g. the initial "INITIAL_SESSION" fired
+        // on every page load for a never-logged-in or already-logged-out guest)
+        // is not a sign-out — never wipe the guest's local library for it.
+        setCurrentUser(null);
       }
     });
 
@@ -3970,22 +3986,34 @@ export default function GoodFilmApp() {
       cloudSyncReady.current = false;
       return;
     }
+    // Guards against a slow download for a PREVIOUS account resolving after
+    // the user has already signed out and into a different account — without
+    // this, the stale response would overwrite the new account's data and
+    // then get uploaded straight into the new account's cloud row.
+    let cancelled = false;
     downloadLibraryFromCloud(currentUser)
       .then((cloudRow) => {
+        if (cancelled) return;
         if (cloudRow?.library) {
-          // Local is always cleared on logout, so cloud is the source of truth on login
+          // Cloud is the source of truth whenever this account already has one
           setLibrary(cloudRow.library);
           saveLibrary(cloudRow.library);
         }
+        libraryOwnerId.current = currentUser.id;
       })
       .catch((err) => {
+        if (cancelled) return;
         if (!isMissingCloudTableError(err)) {
           console.error("Cloud download failed", err);
         }
       })
       .finally(() => {
+        if (cancelled) return;
         cloudSyncReady.current = true;
       });
+    return () => {
+      cancelled = true;
+    };
   }, [currentUser?.id]);
 
   useEffect(() => {
@@ -5351,6 +5379,7 @@ export default function GoodFilmApp() {
     saveLibrary(defaultLibrary);
     cloudSyncReady.current = false;
     isFirstRender.current = true;
+    libraryOwnerId.current = null;
     handleSetActiveTab("home");
   };
 
@@ -5388,6 +5417,14 @@ export default function GoodFilmApp() {
       <AuthModal open={authOpen} mode={authMode} setMode={setAuthMode} onClose={() => setAuthOpen(false)} onSuccess={async (user, mode, profile) => {
           cloudSyncReady.current = false;
           isFirstRender.current = false;
+          if (libraryOwnerId.current && libraryOwnerId.current !== user.id) {
+            // Switching accounts mid-session (e.g. logging into a different
+            // account without signing out first) — the in-memory library
+            // belongs to the previous account and must never be uploaded
+            // into this one's cloud row.
+            setLibrary(defaultLibrary);
+            saveLibrary(defaultLibrary);
+          }
           setCurrentUser(user);
           if (profile) setUserProfile(profile);
           if (user.provider === "supabase") {
@@ -5397,11 +5434,14 @@ export default function GoodFilmApp() {
                 setLibrary(cloudRow.library);
                 saveLibrary(cloudRow.library);
               }
+              libraryOwnerId.current = user.id;
             } catch {
               window.alert("Cloud sync failed. Check your Supabase connection and policies.");
             } finally {
               cloudSyncReady.current = true;
             }
+          } else {
+            libraryOwnerId.current = user.id;
           }
         }} />
       <SettingsOverlay

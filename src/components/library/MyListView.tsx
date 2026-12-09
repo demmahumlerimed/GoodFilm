@@ -10,8 +10,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Bookmark, Check, ChevronRight, Clock, Download, Film,
-  Play, RefreshCw, Search, Star, Upload, X,
+  Bookmark, Check, ChevronRight, Clock, Download, Eye, Film,
+  GalleryHorizontal, LayoutGrid, List, Play, Search, Sparkles, Star, Tv, Upload, X,
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { keyFor } from "../../utils/library";
@@ -27,7 +27,7 @@ type CatalogSort = "added" | "title" | "year" | "rating";
 type MediaFilter = "all" | "movie" | "tv" | "anime";
 
 type AnnotatedItem = LibraryItem & {
-  status: "watchlist" | "watching" | "waiting" | "watched";
+  status: Status;
 };
 
 // ── Rotating quote hook ───────────────────────────────────────────────────────
@@ -41,76 +41,51 @@ function useRotatingQuote(intervalMs = 8000) {
   return MOVIE_QUOTES[idx];
 }
 
-// ── CatalogStatusBadge ────────────────────────────────────────────────────────
+// ── Status metadata — single source of truth for color/icon/label per status ──
+
+type Status = "watchlist" | "watching" | "waiting" | "watched";
+
+const STATUS_META: Record<Status, {
+  label: string; shortLabel: string; icon: typeof Bookmark;
+  color: string; soft: string; border: string; strong: string;
+}> = {
+  watchlist: { label: "Watchlist", shortLabel: "Listed",  icon: Bookmark, color: "#e8b94a", soft: "rgba(232,160,32,0.14)", border: "rgba(232,160,32,0.4)",  strong: "#e8a020" },
+  watching:  { label: "Watching",  shortLabel: "Watching", icon: Play,    color: "#5fd4e8", soft: "rgba(34,211,238,0.14)",  border: "rgba(34,211,238,0.4)",   strong: "#22d3ee" },
+  waiting:   { label: "Waiting",   shortLabel: "Waiting",  icon: Clock,   color: "#f6b84a", soft: "rgba(245,158,11,0.14)",  border: "rgba(245,158,11,0.4)",   strong: "#f59e0b" },
+  watched:   { label: "Watched",   shortLabel: "Watched",  icon: Check,   color: "rgba(237,232,222,0.78)", soft: "rgba(255,255,255,0.09)", border: "rgba(255,255,255,0.22)", strong: "rgba(237,232,222,0.65)" },
+};
+
+// ── CatalogStatusBadge — icon + label pill, always legible (no icon-only mode) ─
 
 function CatalogStatusBadge({
   status,
-  compact = false,
+  size = "md",
 }: {
-  status: "watchlist" | "watching" | "waiting" | "watched";
-  compact?: boolean;
+  status: Status;
+  size?: "sm" | "md";
 }) {
-  if (status === "watchlist")
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center gap-[3px] font-semibold leading-none",
-          compact
-            ? "rounded-full bg-[#e8a020]/22 px-[5px] py-[3px] text-[11px] text-[#e8a020]"
-            : "rounded-[5px] border border-[#e8a020]/22 bg-[#e8a020]/10 px-2 py-[3px] text-[10px] text-[#e8a020] shadow-[inset_2px_0_0_0_rgba(239,180,63,0.45)]",
-        )}
-      >
-        <Bookmark size={compact ? 6 : 8} fill="currentColor" />
-        {!compact && "To Watch"}
-      </span>
-    );
-  if (status === "watching")
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center font-semibold leading-none",
-          compact
-            ? "gap-[3px] rounded-full bg-cyan-500/22 px-[5px] py-[3px] text-[11px] text-cyan-400"
-            : "gap-1.5 rounded-[5px] border border-cyan-500/22 bg-cyan-500/10 py-[3px] pl-1.5 pr-2 text-[10px] text-cyan-400 shadow-[inset_2px_0_0_0_rgba(34,211,238,0.45)]",
-        )}
-      >
-        {compact ? (
-          <Play size={6} fill="currentColor" />
-        ) : (
-          /* Design-spell: live broadcast dot — signals active consumption */
-          <span className="relative flex h-[7px] w-[7px] shrink-0">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400/70" />
-            <span className="relative inline-flex h-[7px] w-[7px] rounded-full bg-cyan-400" />
-          </span>
-        )}
-        {!compact && "Watching"}
-      </span>
-    );
-  if (status === "waiting")
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center gap-[3px] font-semibold leading-none",
-          compact
-            ? "rounded-full bg-amber-500/22 px-[5px] py-[3px] text-[11px] text-amber-400"
-            : "rounded-[5px] border border-amber-500/22 bg-amber-500/10 px-2 py-[3px] text-[10px] text-amber-400 shadow-[inset_2px_0_0_0_rgba(251,191,36,0.45)]",
-        )}
-      >
-        <Clock size={compact ? 6 : 8} />
-        {!compact && "Waiting"}
-      </span>
-    );
+  const meta = STATUS_META[status];
+  const Icon = meta.icon;
+  const sm = size === "sm";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-[3px] font-semibold leading-none",
-        compact
-          ? "rounded-full bg-white/14 px-[5px] py-[3px] text-[11px] text-white/50"
-          : "rounded-[5px] border border-white/10 bg-white/[0.06] px-2 py-[3px] text-[10px] text-white/45 shadow-[inset_2px_0_0_0_rgba(255,255,255,0.12)]",
+        "inline-flex items-center whitespace-nowrap font-bold uppercase leading-none",
+        sm ? "gap-[4px] rounded-full px-[7px] py-[4px] text-[8.5px] tracking-[0.05em]"
+           : "gap-[5px] rounded-full px-[9px] py-[5px] text-[10px] tracking-[0.08em]",
       )}
+      style={{ background: meta.soft, border: `1px solid ${meta.border}`, color: meta.color }}
     >
-      <Check size={compact ? 6 : 8} />
-      {!compact && "Watched"}
+      {status === "watching" ? (
+        /* Design-spell: live broadcast dot — signals active consumption */
+        <span className={cn("relative flex shrink-0", sm ? "h-[6px] w-[6px]" : "h-[7px] w-[7px]")}>
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full" style={{ background: meta.strong, opacity: 0.7 }} />
+          <span className="relative inline-flex h-full w-full rounded-full" style={{ background: meta.strong }} />
+        </span>
+      ) : (
+        <Icon size={sm ? 8.5 : 10} fill={status === "watched" ? "none" : "currentColor"} />
+      )}
+      {sm ? meta.shortLabel : meta.label}
     </span>
   );
 }
@@ -129,7 +104,7 @@ function CatalogGridCard({
   onRemove,
 }: {
   item: AnnotatedItem;
-  status: "watchlist" | "watching" | "waiting" | "watched";
+  status: Status;
   userRating?: number;
   onOpen: () => void;
   onToggleWatchlist: () => void;
@@ -139,26 +114,32 @@ function CatalogGridCard({
   onRemove: () => void;
 }) {
   const displayRating = userRating ?? (item.rating != null && item.rating > 0 ? item.rating : null);
+  const meta = STATUS_META[status];
 
-  const borderLeftStyle: React.CSSProperties =
-    status === "watchlist" ? { borderLeftWidth: 2, borderLeftColor: "#d49636" } :
-    status === "watching"  ? { borderLeftWidth: 2, borderLeftColor: "#5fb8c4" } :
-    status === "waiting"   ? { borderLeftWidth: 2, borderLeftColor: "#d4a32d" } : {};
-
-  const badgeColor =
-    status === "watchlist" ? { color: "#d49636", borderColor: "rgba(212,150,54,0.35)" } :
-    status === "watching"  ? { color: "#7dc8d2", borderColor: "rgba(125,200,210,0.35)" } :
-    status === "waiting"   ? { color: "#d4a32d", borderColor: "rgba(212,163,45,0.30)" } :
-    { color: "rgba(245,239,225,0.55)", borderColor: "rgba(245,239,225,0.10)" };
-
-  const badgeIcons = { watchlist: "⊕", watching: "▶", waiting: "⏳", watched: "✓" };
+  const trayAction = (
+    key: string,
+    label: string,
+    Icon: typeof Bookmark,
+    onClick: () => void,
+    accent: { color: string; border: string },
+  ) => (
+    <button
+      key={key}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      className="flex h-7 flex-1 items-center justify-center gap-1 rounded-[6px] text-[9px] font-bold uppercase tracking-[0.06em] transition hover:brightness-125 active:scale-[0.96]"
+      style={{ border: `1px solid ${accent.border}`, color: accent.color, background: "rgba(255,255,255,0.03)" }}
+    >
+      <Icon size={10} />
+      {label}
+    </button>
+  );
 
   return (
     <div className="group relative flex cursor-pointer flex-col" onClick={onOpen}>
       {/* Poster inner — overflow:hidden clips the tray slide animation */}
       <div
-        className="relative aspect-[2/3] overflow-hidden rounded-[2px] transition-[border-color] duration-300"
-        style={{ background: "transparent", border: "1px solid rgba(232,160,32,0.08)", ...borderLeftStyle }}
+        className="relative aspect-[2/3] overflow-hidden rounded-[8px] transition-shadow duration-300"
+        style={{ background: "var(--gf-bg-card)", boxShadow: `inset 0 0 0 1.5px ${meta.border}` }}
       >
         {item.posterPath ? (
           <img
@@ -178,53 +159,51 @@ function CatalogGridCard({
           </div>
         )}
 
-        {/* Status badge — top-right mono chip */}
-        <div
-          className="absolute right-2 top-2 font-mono text-[8px] font-medium uppercase leading-none tracking-[0.16em] px-[6px] py-1 backdrop-blur-[6px]"
-          style={{ background: "rgba(10,8,7,0.78)", border: `1px solid ${badgeColor.borderColor}`, color: badgeColor.color }}
-        >
-          {badgeIcons[status]}
+        {/* Status badge — top-left, icon + label, always legible */}
+        <div className="absolute left-2 top-2 backdrop-blur-[6px]">
+          <CatalogStatusBadge status={status} size="sm" />
         </div>
+
+        {/* Rating chip — top-right, only when rated */}
+        {displayRating != null && (
+          <div
+            className="absolute right-2 top-2 inline-flex items-center gap-[3px] rounded-full px-[7px] py-[4px] backdrop-blur-[6px]"
+            style={{ background: "rgba(8,6,4,0.8)", border: "1px solid rgba(232,160,32,0.4)" }}
+          >
+            <Star size={8.5} fill="#e8a020" className="text-[#e8a020]" />
+            <span className="font-mono text-[9.5px] font-bold text-[#e8a020]">{displayRating.toFixed(1)}</span>
+          </div>
+        )}
 
         {/* Hover tray — slides up from bottom (clipped by overflow-hidden) */}
         <div
-          className="absolute inset-x-0 bottom-0 flex translate-y-full flex-col gap-1 border-t px-2 py-2.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0"
-          style={{ background: "rgba(10,8,7,0.94)", backdropFilter: "blur(10px)", borderTopColor: "rgba(212,150,54,0.30)" }}
+          className="absolute inset-x-0 bottom-0 flex translate-y-full flex-col gap-1.5 p-2 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0"
+          style={{ background: "linear-gradient(to top, rgba(7,5,4,0.98) 65%, transparent)" }}
           onClick={(e) => e.stopPropagation()}
         >
           <button
             onClick={(e) => { e.stopPropagation(); onOpen(); }}
-            className="w-full py-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.18em] transition hover:brightness-110"
-            style={{ background: "#d49636", color: "#110e0b" }}
+            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[6px] text-[10px] font-bold uppercase tracking-[0.1em] transition hover:brightness-110 active:scale-[0.97]"
+            style={{ background: "#e8a020", color: "#110e0b" }}
           >
-            Open Details
+            <Eye size={11} /> Details
           </button>
           <div className="flex gap-1">
-            {status !== "watched" && (
-              <button onClick={(e) => { e.stopPropagation(); onToggleWatched(); }}
-                className="flex-1 py-1 font-mono text-[8px] uppercase tracking-[0.14em] transition hover:bg-white/[0.06]"
-                style={{ border: "1px solid rgba(142,209,165,0.25)", color: "#8ed1a5" }}>✓ Watched</button>
-            )}
-            {status !== "watching" && (
-              <button onClick={(e) => { e.stopPropagation(); onWatching(); }}
-                className="flex-1 py-1 font-mono text-[8px] uppercase tracking-[0.14em] transition hover:bg-white/[0.06]"
-                style={{ border: "1px solid rgba(125,200,210,0.25)", color: "#7dc8d2" }}>▶ Watching</button>
-            )}
+            {status !== "watched" && trayAction("watched", "Watched", Check, onToggleWatched, { color: STATUS_META.watched.color, border: STATUS_META.watched.border })}
+            {status !== "watching" && trayAction("watching", "Watching", Play, onWatching, { color: STATUS_META.watching.color, border: STATUS_META.watching.border })}
           </div>
           <div className="flex gap-1">
-            {status !== "watchlist" && (
-              <button onClick={(e) => { e.stopPropagation(); onToggleWatchlist(); }}
-                className="flex-1 py-1 font-mono text-[8px] uppercase tracking-[0.14em] transition hover:bg-white/[0.06]"
-                style={{ border: "1px solid rgba(212,150,54,0.30)", color: "#d49636" }}>+ List</button>
-            )}
-            {status !== "waiting" && (
-              <button onClick={(e) => { e.stopPropagation(); onWaiting(); }}
-                className="flex-1 py-1 font-mono text-[8px] uppercase tracking-[0.14em] transition hover:bg-white/[0.06]"
-                style={{ border: "1px solid rgba(212,163,45,0.25)", color: "#d4a32d" }}>⏳ Wait</button>
-            )}
-            <button onClick={(e) => { e.stopPropagation(); onRemove(); }}
-              className="flex-1 py-1 font-mono text-[8px] uppercase tracking-[0.14em] transition hover:bg-white/[0.06]"
-              style={{ border: "1px solid rgba(220,140,140,0.18)", color: "rgba(220,140,140,0.85)" }}>✕</button>
+            {status !== "watchlist" && trayAction("watchlist", "Listed", Bookmark, onToggleWatchlist, { color: STATUS_META.watchlist.color, border: STATUS_META.watchlist.border })}
+            {status !== "waiting" && trayAction("waiting", "Waiting", Clock, onWaiting, { color: STATUS_META.waiting.color, border: STATUS_META.waiting.border })}
+            <button
+              onClick={(e) => { e.stopPropagation(); onRemove(); }}
+              title="Remove from library"
+              aria-label="Remove from library"
+              className="flex h-7 w-9 shrink-0 items-center justify-center rounded-[6px] transition hover:brightness-125 active:scale-[0.96]"
+              style={{ border: "1px solid rgba(220,120,120,0.3)", color: "rgba(235,150,150,0.9)", background: "rgba(255,255,255,0.03)" }}
+            >
+              <X size={11} />
+            </button>
           </div>
         </div>
       </div>
@@ -267,7 +246,7 @@ function CatalogListRow({
   onRemove,
 }: {
   item: AnnotatedItem;
-  status: "watchlist" | "watching" | "waiting" | "watched";
+  status: Status;
   userRating?: number;
   watching?: { season: number; watchedEpisodes: number };
   onOpen: () => void;
@@ -277,23 +256,14 @@ function CatalogListRow({
   onWaiting: () => void;
   onRemove: () => void;
 }) {
-  const accentClass =
-    status === "watchlist"
-      ? "bg-[#e8a020]/65"
-      : status === "watching"
-      ? "bg-cyan-400/65"
-      : status === "waiting"
-      ? "bg-amber-400/65"
-      : "bg-white/18";
+  const meta = STATUS_META[status];
 
   return (
     <div className="group relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 transition-all duration-200 hover:bg-white/[0.05]">
       {/* Left status accent strip — always subtly visible, bright on hover */}
       <div
-        className={cn(
-          "absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r-full transition-all duration-200 opacity-[0.18] group-hover:opacity-75",
-          accentClass,
-        )}
+        className="absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r-full opacity-[0.35] transition-opacity duration-200 group-hover:opacity-90"
+        style={{ background: meta.strong }}
       />
       {/* Ambient left-bleed glow on hover */}
       <div className="pointer-events-none absolute inset-0 rounded-[10px] opacity-0 transition-opacity duration-200 group-hover:opacity-100 bg-gradient-to-r from-white/[0.015] to-transparent" />
@@ -358,18 +328,19 @@ function CatalogListRow({
         </div>
       </div>
 
-      {/* Status badge */}
-      <div className="hidden shrink-0 sm:block">
-        <CatalogStatusBadge status={status} />
+      {/* Status badge — always visible so watchlist/watched/watching/waiting are never ambiguous */}
+      <div className="shrink-0">
+        <CatalogStatusBadge status={status} size="sm" />
       </div>
 
-      {/* Action buttons — slide in from right on hover */}
+      {/* Action buttons — slide in from right on hover, colors match the status badges */}
       <div className="flex shrink-0 items-center gap-1 opacity-0 translate-x-2 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0">
         {status !== "watched" && (
           <button
             onClick={onToggleWatched}
             title="Mark Watched"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600/80 text-white transition hover:bg-emerald-500"
+            className="flex h-7 w-7 items-center justify-center rounded-full transition hover:brightness-125"
+            style={{ background: STATUS_META.watched.soft, color: STATUS_META.watched.color }}
           >
             <Check size={12} />
           </button>
@@ -378,7 +349,8 @@ function CatalogListRow({
           <button
             onClick={onWatching}
             title="Mark as Watching"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-cyan-700/80 text-white transition hover:bg-cyan-600"
+            className="flex h-7 w-7 items-center justify-center rounded-full transition hover:brightness-125"
+            style={{ background: STATUS_META.watching.soft, color: STATUS_META.watching.color }}
           >
             <Play size={11} />
           </button>
@@ -387,7 +359,8 @@ function CatalogListRow({
           <button
             onClick={onWaiting}
             title="Move to Waiting"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-700/80 text-white transition hover:bg-amber-600"
+            className="flex h-7 w-7 items-center justify-center rounded-full transition hover:brightness-125"
+            style={{ background: STATUS_META.waiting.soft, color: STATUS_META.waiting.color }}
           >
             <Clock size={11} />
           </button>
@@ -396,7 +369,8 @@ function CatalogListRow({
           <button
             onClick={onToggleWatchlist}
             title="Add to Watchlist"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e8a020]/20 text-[#e8a020] transition hover:bg-[#e8a020]/35"
+            className="flex h-7 w-7 items-center justify-center rounded-full transition hover:brightness-125"
+            style={{ background: STATUS_META.watchlist.soft, color: STATUS_META.watchlist.color }}
           >
             <Bookmark size={11} />
           </button>
@@ -404,7 +378,8 @@ function CatalogListRow({
         <button
           onClick={onRemove}
           title="Remove"
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-red-700/60 text-red-200 transition hover:bg-red-600/80"
+          className="flex h-7 w-7 items-center justify-center rounded-full transition hover:brightness-125"
+          style={{ background: "rgba(220,120,120,0.16)", color: "rgba(235,150,150,0.9)" }}
         >
           <X size={12} />
         </button>
@@ -540,145 +515,6 @@ function QuoteHeader({ stats }: {
   );
 }
 
-// ── RightSidebar — sticky section navigator ───────────────────────────────────
-
-function RightSidebar({
-  allItems,
-  tab,
-  mediaFilter,
-  onTabChange,
-  onMediaFilterChange,
-  onExport,
-  onImport,
-}: {
-  allItems: AnnotatedItem[];
-  tab: CatalogTab;
-  mediaFilter: MediaFilter;
-  onTabChange: (t: CatalogTab) => void;
-  onMediaFilterChange: (f: MediaFilter) => void;
-  onExport: () => void;
-  onImport: (file: File) => void;
-}) {
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    all: true, watchlist: true, watching: true, waiting: false, watched: false,
-  });
-
-  const isAnime = (f: AnnotatedItem) => f.genre_ids?.includes(16) || f.genres?.some((g) => g.id === 16) || false;
-  const isTV    = (f: AnnotatedItem) => f.mediaType === "tv" && !isAnime(f);
-  const isFilm  = (f: AnnotatedItem) => f.mediaType === "movie" && !isAnime(f);
-
-  const counts = (statusFilter: string) => {
-    const base = statusFilter === "all" ? allItems : allItems.filter((f) => f.status === statusFilter);
-    return { all: base.length, movie: base.filter(isFilm).length, tv: base.filter(isTV).length, anime: base.filter(isAnime).length };
-  };
-
-  const SECTIONS: Array<{ key: CatalogTab; label: string; dot: string; dotActive: string }> = [
-    { key: "all",       label: "All",       dot: "#8a7d6a", dotActive: "#d49636" },
-    { key: "watchlist", label: "Watchlist", dot: "#d49636", dotActive: "#d49636" },
-    { key: "watching",  label: "Watching",  dot: "#22d3ee", dotActive: "#22d3ee" },
-    { key: "waiting",   label: "Waiting",   dot: "#f59e0b", dotActive: "#f59e0b" },
-    { key: "watched",   label: "Watched",   dot: "rgba(255,255,255,0.3)", dotActive: "rgba(255,255,255,0.5)" },
-  ];
-
-  const SUBSECTIONS: Array<{ key: MediaFilter; label: string }> = [
-    { key: "movie", label: "Movies" },
-    { key: "tv",    label: "TV Shows" },
-    { key: "anime", label: "Anime" },
-  ];
-
-  return (
-    <div
-      className="sticky top-[110px] ml-5 hidden max-h-[calc(100vh-120px)] w-[200px] shrink-0 overflow-y-auto border-l pb-4 pl-4 [scrollbar-width:none] xl:block"
-      style={{ borderLeftColor: "var(--gf-border)" }}
-    >
-      {SECTIONS.map((sec, i) => {
-        const c = counts(sec.key);
-        if (c.all === 0 && sec.key !== "all") return null;
-        const isActive = tab === sec.key;
-        const isOpen   = openSections[sec.key] ?? false;
-
-        return (
-          <div key={sec.key} className="mb-1">
-            {i > 0 && <div className="mx-2 my-2 h-px" style={{ background: "var(--gf-border)" }} />}
-            <div
-              className="flex cursor-pointer items-center justify-between rounded-[7px] px-2 py-1.5 transition-colors hover:bg-white/[0.04]"
-              onClick={() => {
-                onTabChange(sec.key);
-                setOpenSections((p) => ({ ...p, [sec.key]: !p[sec.key] }));
-              }}
-            >
-              <div className="flex items-center gap-2 font-mono text-[9.5px] font-medium uppercase tracking-[0.18em]">
-                <span
-                  className="h-[7px] w-[7px] shrink-0 rounded-full"
-                  style={{ background: isActive ? sec.dotActive : sec.dot, opacity: isActive ? 1 : 0.5 }}
-                />
-                <span style={{ color: isActive ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.45)" }}>{sec.label}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[9px]" style={{ color: "var(--gf-muted)" }}>{c.all}</span>
-                <div
-                  className="h-[9px] w-px transition-transform duration-200"
-                  style={{ background: "rgba(255,255,255,0.22)", transform: isOpen ? "rotate(90deg)" : "rotate(0deg)" }}
-                />
-              </div>
-            </div>
-
-            {isOpen && (
-              <div className="pb-1.5 pt-0.5">
-                {SUBSECTIONS.map((sub) => {
-                  const cnt = c[sub.key];
-                  if (cnt === 0) return null;
-                  const isActiveSub = tab === sec.key && mediaFilter === sub.key;
-                  return (
-                    <div
-                      key={sub.key}
-                      className={cn(
-                        "flex cursor-pointer items-center justify-between rounded-[6px] py-[5px] pl-[22px] pr-2 transition-colors hover:bg-white/[0.04]",
-                        isActiveSub && "bg-white/[0.07]",
-                      )}
-                      onClick={(e) => { e.stopPropagation(); onTabChange(sec.key); onMediaFilterChange(sub.key); }}
-                    >
-                      <span
-                        className="font-serif text-[13px] italic"
-                        style={{ color: isActiveSub ? "var(--gf-cream)" : "rgba(245,239,225,0.45)", fontWeight: isActiveSub ? 600 : 400 }}
-                      >
-                        {sub.label}
-                      </span>
-                      <span className="font-mono text-[9px]" style={{ color: isActiveSub ? "var(--gf-amber)" : "var(--gf-dim)" }}>{cnt}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {/* ── Export / Import (bottom of sidebar) ── */}
-      <div className="mx-2 my-3 h-px" style={{ background: "var(--gf-border)" }} />
-      <div className="flex flex-col gap-1.5 px-1.5 pb-2 pt-1">
-        <button
-          onClick={onExport}
-          className="inline-flex h-[30px] w-full items-center justify-center gap-1.5 rounded-[7px] border border-white/10 bg-white/[0.05] text-[11px] font-medium text-white/55 backdrop-blur-sm transition hover:bg-white/[0.09] hover:text-white"
-        >
-          <Download size={11} />
-          <span>Export</span>
-        </button>
-        <label className="inline-flex h-[30px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[7px] bg-[#d49636] text-[11px] font-bold text-black transition hover:brightness-110 active:scale-[0.98]">
-          <Upload size={11} />
-          <span>Import</span>
-          <input
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.currentTarget.value = ""; }}
-          />
-        </label>
-      </div>
-    </div>
-  );
-}
-
 // ── MyListView — main export ──────────────────────────────────────────────────
 
 export function MyListView({
@@ -781,6 +617,22 @@ export function MyListView({
     }
     return items;
   }, [tabItems, mediaFilter, query, isAnime]);
+
+  // Media-type sub-filter counts — scoped to the active status tab, so e.g.
+  // "Watched" + "Series" shows only watched TV shows.
+  const mediaCounts = useMemo(() => ({
+    all:   tabItems.length,
+    movie: tabItems.filter((i) => i.mediaType === "movie" && !isAnime(i)).length,
+    tv:    tabItems.filter((i) => i.mediaType === "tv" && !isAnime(i)).length,
+    anime: tabItems.filter((i) => isAnime(i)).length,
+  }), [tabItems, isAnime]);
+
+  const MEDIA_FILTERS: Array<{ key: MediaFilter; label: string }> = [
+    { key: "all",   label: "All Types" },
+    { key: "movie", label: "Movies" },
+    { key: "tv",    label: "Series" },
+    { key: "anime", label: "Anime" },
+  ];
 
   const sortedItems = useMemo<AnnotatedItem[]>(() => {
     const arr = [...filteredItems];
@@ -928,6 +780,62 @@ export function MyListView({
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════
+          STATUS FILTER TABS — see Watched / Watching / Waiting / Watchlist alone
+          ══════════════════════════════════════════════════════════════════ */}
+      <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-3 pt-4 [scrollbar-width:none] sm:-mx-5 sm:px-5 lg:-mx-10 lg:px-10 xl:-mx-14 xl:px-14">
+        {TABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={cn(
+                "flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-[12px] font-semibold transition",
+                active ? "bg-white/[0.09]" : "bg-white/[0.03] hover:bg-white/[0.06]",
+              )}
+              style={{ border: active ? "1px solid rgba(245,239,225,0.22)" : "1px solid rgba(245,239,225,0.08)" }}
+            >
+              <span className={cn("h-[6px] w-[6px] shrink-0 rounded-full", tabAccentLine(t.key))} style={{ opacity: active ? 1 : 0.45 }} />
+              <span style={{ color: active ? "var(--gf-cream)" : "var(--gf-muted)" }}>{t.label}</span>
+              <span
+                className={cn(
+                  "rounded-full px-[6px] py-[1px] text-[10px] font-bold tabular-nums",
+                  active ? tabBadgeActive(t.key) : "bg-white/[0.06] text-white/35",
+                )}
+              >
+                {t.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ══════════════════════════════════════════════════════════════════
+          MEDIA-TYPE SUB-FILTER — Movies / Series / Anime, scoped to active tab
+          ══════════════════════════════════════════════════════════════════ */}
+      <div className="-mx-3 flex gap-4 overflow-x-auto border-b border-white/[0.055] px-3 pb-0 sm:-mx-5 sm:px-5 lg:-mx-10 lg:px-10 xl:-mx-14 xl:px-14 [scrollbar-width:none]">
+        {MEDIA_FILTERS.map((f) => {
+          const count = mediaCounts[f.key];
+          if (f.key !== "all" && count === 0) return null;
+          const active = mediaFilter === f.key;
+          return (
+            <button
+              key={f.key}
+              onClick={() => setMediaFilter(f.key)}
+              className="relative flex shrink-0 items-center gap-1.5 pb-2.5 pt-1 text-[12px] font-semibold transition"
+              style={{ color: active ? "var(--gf-amber)" : "var(--gf-muted)" }}
+            >
+              {f.label}
+              <span className="text-[10px] font-bold tabular-nums opacity-60">{count}</span>
+              {active && (
+                <span className="absolute inset-x-0 -bottom-px h-[2px] rounded-full" style={{ background: "var(--gf-amber)" }} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ══════════════════════════════════════════════════════════════════
           STICKY CONTROL BAR
           ══════════════════════════════════════════════════════════════════ */}
       <div className="sticky top-16 z-30 -mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14 border-b border-white/[0.055] bg-[#07080d]/95 backdrop-blur-xl sm:px-5 lg:px-10 xl:px-14" style={{ height: 64, display: "flex", alignItems: "center", paddingLeft: 12, paddingRight: 12 }}>
@@ -962,16 +870,25 @@ export function MyListView({
         {/* Spacer */}
         <div style={{ width: 24 }} />
 
-        {/* View mode toggle — bordered left+right */}
-        <div className="flex shrink-0 items-center" style={{ border: "1px solid rgba(245,239,225,0.10)" }}>
-          {([["grid", "⊞"], ["list", "≡"], ["rail", "⋯"]] as const).map(([mode, icon]) => (
+        {/* View mode toggle — bordered left+right, real icons with tooltips */}
+        <div className="flex shrink-0 items-center overflow-hidden rounded-[7px]" style={{ border: "1px solid rgba(245,239,225,0.10)" }}>
+          {([
+            ["grid", "Grid", LayoutGrid],
+            ["list", "List", List],
+            ["rail", "Rail", GalleryHorizontal],
+          ] as const).map(([mode, label, Icon]) => (
             <button
               key={mode}
-              onClick={() => setViewMode(mode as CatalogView)}
-              className="px-3 py-1.5 text-[13px] transition"
-              style={{ color: viewMode === mode ? "var(--gf-amber)" : "rgba(245,239,225,0.35)" }}
+              onClick={() => setViewMode(mode)}
+              title={`${label} view`}
+              aria-label={`${label} view`}
+              className="flex h-8 w-8 items-center justify-center transition"
+              style={{
+                color: viewMode === mode ? "#110e0b" : "rgba(245,239,225,0.4)",
+                background: viewMode === mode ? "var(--gf-amber)" : "transparent",
+              }}
             >
-              {icon}
+              <Icon size={13} />
             </button>
           ))}
         </div>
@@ -1009,10 +926,6 @@ export function MyListView({
         </div>
       </div>
 
-      {/* ── Content + right sidebar ── */}
-      <div className="flex items-start">
-        <div className="min-w-0 flex-1">
-
       {/* ══════════════════════════════════════════════════════════════════
           GRID SUMMARY LINE
           ══════════════════════════════════════════════════════════════════ */}
@@ -1036,8 +949,14 @@ export function MyListView({
           ══════════════════════════════════════════════════════════════════ */}
       {sortedItems.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="mb-4 text-5xl opacity-12">
-            {mediaFilter === "movie" ? "🎬" : mediaFilter === "tv" ? "📺" : mediaFilter === "anime" ? "✨" : "🎬"}
+          <div
+            className="mb-5 flex h-14 w-14 items-center justify-center rounded-full"
+            style={{ background: "rgba(232,160,32,0.06)", border: "1px solid rgba(232,160,32,0.14)" }}
+          >
+            {(() => {
+              const EmptyIcon = mediaFilter === "tv" ? Tv : mediaFilter === "anime" ? Sparkles : Film;
+              return <EmptyIcon size={22} style={{ color: "var(--gf-amber)", opacity: 0.6 }} />;
+            })()}
           </div>
           <p className="text-[15px] font-semibold text-white/42">
             {query
@@ -1191,18 +1110,6 @@ export function MyListView({
           )}
         </div>
       )}
-
-        </div>{/* end main-area */}
-        <RightSidebar
-          allItems={allItems}
-          tab={tab}
-          mediaFilter={mediaFilter}
-          onTabChange={setTab}
-          onMediaFilterChange={setMediaFilter}
-          onExport={onExport}
-          onImport={onImport}
-        />
-      </div>{/* end flex content+sidebar */}
     </div>
   );
 }
