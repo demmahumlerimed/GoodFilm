@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link, NavLink } from "react-router-dom";
-import { Film, ArrowLeft, Star, Play, Plus, X, ExternalLink, Eye, Home, Tv, Wand2, Search, Check, BookmarkCheck, Heart, Sparkles } from "lucide-react";
+import { Film, ArrowLeft, Star, Play, Plus, X, ExternalLink, Eye, Home, Tv, Search, Check, BookmarkCheck, Heart, Sparkles, Bell, Rss } from "lucide-react";
 import { fetchTmdbMedia, fetchOmdbSupplement, type EnrichedMedia } from "../services/mediaEnrichment";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
 import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
@@ -267,6 +267,7 @@ function InlinePlayer({
         className="relative min-w-0 flex-1 overflow-hidden rounded-2xl"
         style={{
           aspectRatio: "16 / 9",
+          maxHeight: "clamp(360px, 70vh, 640px)",
           background: "#050505",
           boxShadow: "0 0 0 1px rgba(232,160,32,0.22), 0 0 40px rgba(232,160,32,0.07), 0 32px 96px rgba(0,0,0,0.9)",
         }}
@@ -552,6 +553,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   // Library state
   const [isWatched, setIsWatched] = useState(false);
   const [isInWatchlist, setIsInWatchlist] = useState(false);
+  const [isWaiting, setIsWaiting] = useState(false);
+  const [isFollowing, setIsFollowing] = useState(false);
   const [userRating, setUserRating] = useState<number | null>(null);
   const [watchedEps, setWatchedEps] = useState<Record<string, number[]>>({});
 
@@ -597,6 +600,44 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     }
     saveLibrary(lib);
     setIsInWatchlist(!inList);
+    window.dispatchEvent(new Event("library-updated"));
+    if (cloudUser) uploadLibraryToCloud(cloudUser, lib).catch(() => {});
+  }, [buildLibraryItem, mediaType, cloudUser]);
+
+  // "Remind Me" — for unreleased movies. Adds to waitingItems (the existing
+  // "not released yet" bucket), which the Schedule tab and notifications
+  // already read from.
+  const toggleWaiting = useCallback(() => {
+    const item = buildLibraryItem();
+    if (!item) return;
+    const lib = loadLibrary();
+    const inList = (lib.waitingItems || []).some((w) => w.id === item.id && w.mediaType === mediaType);
+    if (inList) {
+      lib.waitingItems = (lib.waitingItems || []).filter((w) => !(w.id === item.id && w.mediaType === mediaType));
+    } else {
+      lib.waitingItems = [item, ...(lib.waitingItems || []).filter((w) => !(w.id === item.id && w.mediaType === mediaType))];
+    }
+    saveLibrary(lib);
+    setIsWaiting(!inList);
+    window.dispatchEvent(new Event("library-updated"));
+    if (cloudUser) uploadLibraryToCloud(cloudUser, lib).catch(() => {});
+  }, [buildLibraryItem, mediaType, cloudUser]);
+
+  // "Follow" — for ongoing/airing TV shows. Adds to watchingItems (the
+  // existing "currently watching" bucket), which the Schedule tab and
+  // notifications already read from.
+  const toggleFollowing = useCallback(() => {
+    const item = buildLibraryItem();
+    if (!item) return;
+    const lib = loadLibrary();
+    const inList = (lib.watchingItems || []).some((w) => w.id === item.id && w.mediaType === mediaType);
+    if (inList) {
+      lib.watchingItems = (lib.watchingItems || []).filter((w) => !(w.id === item.id && w.mediaType === mediaType));
+    } else {
+      lib.watchingItems = [item, ...(lib.watchingItems || []).filter((w) => !(w.id === item.id && w.mediaType === mediaType))];
+    }
+    saveLibrary(lib);
+    setIsFollowing(!inList);
     window.dispatchEvent(new Event("library-updated"));
     if (cloudUser) uploadLibraryToCloud(cloudUser, lib).catch(() => {});
   }, [buildLibraryItem, mediaType, cloudUser]);
@@ -688,6 +729,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     const lib = loadLibrary();
     setIsWatched(lib.watched.some((w) => w.id === Number(id) && w.mediaType === mediaType));
     setIsInWatchlist(lib.watchlist.some((w) => w.id === Number(id) && w.mediaType === mediaType));
+    setIsWaiting((lib.waitingItems || []).some((w) => w.id === Number(id) && w.mediaType === mediaType));
+    setIsFollowing((lib.watchingItems || []).some((w) => w.id === Number(id) && w.mediaType === mediaType));
     const storedRating = lib.ratings[keyFor({ id: Number(id), mediaType })];
     setUserRating(typeof storedRating === "number" ? storedRating / 2 : null);
     setWatchedEps(lib.watching[id]?.watchedEpisodesBySeason ?? {});
@@ -736,6 +779,8 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
   const title = data?.title || data?.name || "Unknown";
   const releaseDate = data?.release_date || data?.first_air_date;
+  const isUpcoming = mediaType === "movie" && !!data && data.status !== "Released";
+  const isOngoing = mediaType === "tv" && !!data && data.status !== "Ended" && data.status !== "Canceled";
   const runtime = data?.runtime ?? data?.episode_run_time?.[0];
   const posterUrl = data?.poster_path ? `${POSTER_BASE}${data.poster_path}` : null;
   const backdropUrl = data?.backdrop_path ? `${BACKDROP_BASE}${data.backdrop_path}` : null;
@@ -815,7 +860,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
               { label: "Movies",   to: "/movies"   },
               { label: "TV Shows", to: "/tv-shows" },
               { label: "Anime",    to: "/anime"    },
-              { label: "Mood",     to: "/mood"     },
+              { label: "Schedule", to: "/schedule" },
             ] as const).map(({ label, to }) => (
               <NavLink
                 key={label}
@@ -1119,6 +1164,38 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                     <Play size={13} fill="currentColor" strokeWidth={0} />
                     Watch Now
                   </button>
+
+                  {/* Remind Me — unreleased movies only */}
+                  {isUpcoming && (
+                    <button
+                      onClick={toggleWaiting}
+                      className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-semibold transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]/60"
+                      style={
+                        isWaiting
+                          ? { background: "rgba(232,160,32,0.1)", color: "#e8a020", border: "0.75px solid rgba(232,160,32,0.3)" }
+                          : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.5)", border: "0.75px solid rgba(255,255,255,0.08)" }
+                      }
+                    >
+                      <Bell size={13} fill={isWaiting ? "currentColor" : "none"} strokeWidth={isWaiting ? 0 : 1.5} />
+                      {isWaiting ? "Reminding" : "Remind Me"}
+                    </button>
+                  )}
+
+                  {/* Follow — ongoing/airing TV shows only */}
+                  {isOngoing && (
+                    <button
+                      onClick={toggleFollowing}
+                      className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-semibold transition-all active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]/60"
+                      style={
+                        isFollowing
+                          ? { background: "rgba(232,160,32,0.1)", color: "#e8a020", border: "0.75px solid rgba(232,160,32,0.3)" }
+                          : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.5)", border: "0.75px solid rgba(255,255,255,0.08)" }
+                      }
+                    >
+                      <Rss size={13} strokeWidth={isFollowing ? 2 : 1.5} />
+                      {isFollowing ? "Following" : "Follow"}
+                    </button>
+                  )}
 
                   {/* Watchlist */}
                   <button

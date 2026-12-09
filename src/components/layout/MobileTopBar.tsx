@@ -15,7 +15,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Film, Search, Settings, User } from "lucide-react";
 import { cn } from "../../utils/cn";
-import type { Tab, CloudUser, UserProfile } from "../../types";
+import { NotificationBell } from "../notifications/NotificationBell";
+import { useNotifications } from "../../hooks/useNotifications";
+import type { Tab, CloudUser, UserProfile, UserLibrary, MediaType } from "../../types";
 
 interface MobileTopBarProps {
   activeTab: Tab;
@@ -25,6 +27,8 @@ interface MobileTopBarProps {
   onSettingsOpen: () => void;
   currentUser: CloudUser | null;
   userProfile: UserProfile | null;
+  library: UserLibrary;
+  onOpenItem: (tmdbId: number, mediaType: MediaType) => void;
 }
 
 export function MobileTopBar({
@@ -33,7 +37,10 @@ export function MobileTopBar({
   onProfileOpen,
   currentUser,
   userProfile,
+  library,
+  onOpenItem,
 }: MobileTopBarProps) {
+  const { notifications, unreadCount, markAllRead } = useNotifications(library);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -83,6 +90,16 @@ export function MobileTopBar({
           >
             <Search size={17} />
           </motion.button>
+
+          {/* Notifications */}
+          <NotificationBell
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkAllRead={markAllRead}
+            onOpenItem={onOpenItem}
+            size={17}
+            buttonClassName="h-11 w-11 bg-white/[0.06] text-white/55 active:bg-white/10"
+          />
 
           {/* Profile / Avatar */}
           <motion.button

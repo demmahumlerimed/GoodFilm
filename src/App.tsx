@@ -6,6 +6,7 @@ import { Phosphor } from "@lucasmarkes/hairline/react";
 import { SERVERS, type ServerKey } from "./constants/servers";
 import {
   Bookmark,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -36,7 +37,6 @@ import {
   Plus,
   Trash2,
   Sparkles,
-  Wand2,
   Wrench,
   ChevronDown,
   ArrowUpDown,
@@ -55,8 +55,10 @@ import { MobileTopBar } from "./components/layout/MobileTopBar";
 import { MobileHome } from "./components/mobile/MobileHome";
 import type { MobileStreamItem, HomeRow } from "./components/mobile/MobileHome";
 import { MobileDetailPanel } from "./components/mobile/MobileDetailPanel";
-import MoodBrowse from "./components/mood/MoodBrowse";
 import { AuthModal } from "./components/auth/AuthModal";
+import { NotificationBell } from "./components/notifications/NotificationBell";
+import { useNotifications } from "./hooks/useNotifications";
+import { ScheduleView } from "./components/schedule/ScheduleView";
 import {
   CatalogStatusBadge, CatalogGridCard, CatalogListRow,
   type CatalogTab, type CatalogView, type CatalogSort, type MediaFilter, type AnnotatedItem,
@@ -1464,6 +1466,7 @@ function TopPillNav({
     setIsSearchOpenInternal(open);
     onSearchOpenChange?.(open);
   };
+  const { notifications, unreadCount, markAllRead } = useNotifications(library);
   const [searchFilter, setSearchFilter] = useState<"all" | "movie" | "tv" | "anime">("all");
   const [showUserPopover, setShowUserPopover] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1526,7 +1529,7 @@ function TopPillNav({
     { key: "movies" as Tab, label: tr(appLanguage, "movies"),  icon: Film     },
     { key: "series" as Tab, label: tr(appLanguage, "tvShows"), icon: Tv       },
     { key: "anime"  as Tab, label: "Anime",                    icon: Sparkles },
-    { key: "mood"   as Tab, label: "Mood",                     icon: Wand2    },
+    { key: "schedule" as Tab, label: "Schedule",                icon: Calendar },
   ];
   // "profile" tab is accessible via the user icon — not shown in main nav items
   // but we detect it to highlight the user avatar when on profile tab
@@ -1605,6 +1608,14 @@ function TopPillNav({
             >
               <Search size={18} strokeWidth={2} />
             </motion.button>
+
+            {/* Notifications */}
+            <NotificationBell
+              notifications={notifications}
+              unreadCount={unreadCount}
+              onMarkAllRead={markAllRead}
+              onOpenItem={(tmdbId, mt) => onOpenResult({ id: tmdbId, media_type: mt } as MediaItem, mt)}
+            />
 
             {/* Sign In / User initial */}
             <div className="relative">
@@ -2025,10 +2036,6 @@ function Hero({
 
   const mediaType: MediaType   = item.media_type || (item.first_air_date ? "tv" : "movie");
   const backdrop  = item.backdrop_path ? `${BACKDROP_BASE}${item.backdrop_path}` : "";
-  // High-res poster for the right-side character image
-  const charImg   = item.poster_path
-    ? `https://image.tmdb.org/t/p/w780${item.poster_path}`
-    : backdrop;
 
   const GENRES: Record<number, string> = { 28:"Action",12:"Adventure",16:"Animation",35:"Comedy",80:"Crime",99:"Documentary",18:"Drama",10751:"Family",14:"Fantasy",36:"History",27:"Horror",10402:"Music",9648:"Mystery",10749:"Romance",878:"Sci-Fi",53:"Thriller",10752:"War",37:"Western",10759:"Action & Adventure",10765:"Sci-Fi & Fantasy" };
   const genres    = (item.genre_ids || []).slice(0, 4).map(id => GENRES[id]).filter(Boolean);
@@ -2043,29 +2050,21 @@ function Hero({
   const primaryGid = (item.genre_ids || [])[0];
   const theme = HERO_GENRE_THEMES[primaryGid] ?? HERO_DEFAULT_THEME;
 
-  // 5-card centered carousel window
-  const n       = sourceItems.length;
-  const VISIBLE = Math.min(5, n);
-  const half    = Math.floor(VISIBLE / 2);
-  const carouselIndices = Array.from({ length: VISIBLE }, (_, i) => (heroIndex - half + i + n) % n);
-
   return (
     <section
       className="relative w-full overflow-hidden cursor-pointer"
       onClick={() => onOpen(item, mediaType)}
       style={{
-        height: "clamp(560px, 84vh, 940px)",
+        height: "clamp(620px, 92vh, 980px)",
         background: `radial-gradient(ellipse 90% 75% at 62% 38%, ${theme.bg1} 0%, ${theme.bg2} 48%, #000 100%)`,
         // No CSS background transition — gradient transitions force full repaints on every zoom frame
         contain: "layout style",
       }}
     >
-      {/* ── Blurred backdrop tint layer — reinforces palette ── */}
+      {/* ── Single full-bleed backdrop image — no separate character crop layer
+          (that second image was what caused the double-exposure look) ── */}
       {USE_SIMPLE_ANIMATIONS ? (
-        <div
-          className="absolute inset-0 z-[0]"
-          style={{ filter: "blur(72px) saturate(1.6)", opacity: 0.22 }}
-        >
+        <div className="absolute inset-0 z-[0]" style={{ filter: "saturate(1.1)" }}>
           {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover" />}
         </div>
       ) : (
@@ -2073,11 +2072,11 @@ function Hero({
           <motion.div
             key={`bgtint-${heroIndex}`}
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.22 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 1.1 }}
             className="absolute inset-0 z-[0]"
-            style={{ filter: "blur(72px) saturate(1.6)" }}
+            style={{ filter: "saturate(1.1) contrast(1.03)" }}
           >
             {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover" />}
           </motion.div>
@@ -2095,54 +2094,18 @@ function Hero({
         />
       )}
 
-      {/* ── RIGHT: Character image — fades into background on left & bottom ── */}
-      <AnimatePresence mode="sync">
-        <motion.div
-          key={`char-${heroIndex}`}
-          initial={{ opacity: 0, x: 28 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.85, ease: [0.25, 0.46, 0.45, 0.94] }}
-          className="absolute inset-y-0 right-0 z-[2] hidden w-[58%] md:block lg:w-[54%]"
-          style={{
-            WebkitMaskImage: [
-              "linear-gradient(to left,  black 10%, rgba(0,0,0,.75) 42%, rgba(0,0,0,.2) 68%, transparent 92%)",
-              "linear-gradient(to top,   transparent 0%,  black 22%)",
-            ].join(", "),
-            maskImage: [
-              "linear-gradient(to left,  black 10%, rgba(0,0,0,.75) 42%, rgba(0,0,0,.2) 68%, transparent 92%)",
-              "linear-gradient(to top,   transparent 0%,  black 22%)",
-            ].join(", "),
-            WebkitMaskComposite: "source-in",
-            maskComposite:       "intersect",
-          }}
-        >
-          {charImg && (
-            <img
-              src={charImg}
-              alt={getTitle(item)}
-              className="h-full w-full object-cover object-top"
-              style={{ filter: "contrast(1.06) saturate(0.85)" }}
-            />
-          )}
-        </motion.div>
-      </AnimatePresence>
+      {/* ── Legibility scrim — bottom-up like a single cohesive image, no left curtain ── */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[78%] bg-gradient-to-t from-black via-black/75 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-28 bg-gradient-to-b from-black/50 to-transparent" />
 
-      {/* ── Hard left curtain — keeps text area pitch black on any image ── */}
-      <div className="pointer-events-none absolute inset-0 z-[3] bg-[linear-gradient(90deg,rgba(0,0,0,1)_0%,rgba(0,0,0,.97)_28%,rgba(0,0,0,.72)_46%,rgba(0,0,0,.12)_66%,transparent_100%)]" />
-      {/* Top gradient */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-32 bg-gradient-to-b from-black/55 to-transparent" />
-      {/* Bottom gradient — dark shelf for the carousel */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-64 bg-gradient-to-t from-black via-black/88 to-transparent" />
-
-      {/* ── LEFT: Information block ── */}
-      <div className="absolute inset-0 z-[4] flex flex-col justify-center overflow-hidden pb-40 pt-20 pl-6 sm:pl-10 md:pl-14 lg:pl-20 sm:pt-24 md:pt-28">
+      {/* ── Information block — bottom-left, like a real full-bleed hero ── */}
+      <div className="absolute inset-0 z-[4] flex flex-col justify-center overflow-hidden px-6 pb-12 sm:px-10 md:px-14 lg:px-20">
         <motion.div
           key={`info-${heroIndex}`}
           initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0, y: 16 }}
           animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1, y: 0 }}
           transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="flex w-full max-w-[min(480px,56%)] flex-col items-start text-left"
+          className="flex w-full max-w-[640px] flex-col items-start text-left"
         >
 
           {/* Title — display / horror font */}
@@ -2279,65 +2242,27 @@ function Hero({
         </motion.div>
       )}
 
-      {/* ── BOTTOM-CENTER: Poster carousel — 5 cards, active has green border ── */}
-      <div className="absolute bottom-0 inset-x-0 z-[5] flex flex-col items-center pb-5">
-        <div className="flex items-end justify-center gap-3 px-4">
-          <AnimatePresence mode="popLayout">
-            {carouselIndices.map((idx, pos) => {
-              const entry    = sourceItems[idx];
-              const isActive = idx === heroIndex;
-              const dist     = Math.abs(pos - half);          // 0 = center, 1 = adjacent, 2 = outer
-              // Progressive card sizes: center largest, outer smallest
-              const sizes = [
-                { h: 62, w: 44 },   // outer
-                { h: 82, w: 57 },   // adjacent
-                { h: 128, w: 88 },  // active / center
-              ];
-              const { h, w } = sizes[Math.max(0, 2 - dist)];
-              const opacity  = isActive ? 1 : dist === 1 ? 0.68 : 0.42;
-              const ep = entry.poster_path
-                ? `https://image.tmdb.org/t/p/w185${entry.poster_path}`
-                : entry.backdrop_path
-                  ? `https://image.tmdb.org/t/p/w300${entry.backdrop_path}`
-                  : "";
-
-              return (
-                <motion.button
-                  key={entry.id}
-                  layout={false}
-                  initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0, scale: 0.82 }}
-                  animate={USE_SIMPLE_ANIMATIONS ? { opacity } : { opacity, scale: 1 }}
-                  exit={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 0, scale: 0.82 }}
-                  whileHover={USE_SIMPLE_ANIMATIONS || isActive || IS_MOBILE ? undefined : { scale: 1.12, opacity: 0.92, y: -6 }}
-                  transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.3, delay: pos * 0.04 }}
-                  onClick={(e) => { e.stopPropagation(); setHeroIndex(idx); }}
-                  style={{
-                    width: w, height: h,
-                    borderRadius: 10,
-                    overflow: "hidden",
-                    flexShrink: 0,
-                    border: isActive
-                      ? "3px solid #00ff41"
-                      : "2px solid rgba(255,255,255,0.07)",
-                    boxShadow: isActive
-                      ? "0 0 22px rgba(0,255,65,0.55), 0 8px 32px rgba(0,0,0,.85)"
-                      : "0 4px 16px rgba(0,0,0,.6)",
-                    transition: "all 0.3s ease",
-                  }}
-                >
-                  {ep ? (
-                    <img src={ep} alt={getTitle(entry)} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-white/[0.05]">
-                      <Film size={12} className="text-white/20" />
-                    </div>
-                  )}
-                </motion.button>
-              );
-            })}
-          </AnimatePresence>
+      {/* ── Minimal dot indicators — bottom-right, out of the text block's way ── */}
+      {sourceItems.length > 1 && (
+        <div className="absolute bottom-6 right-6 z-[5] flex items-center gap-1.5 sm:bottom-8 sm:right-10 md:right-14 lg:right-20">
+          {sourceItems.slice(0, 10).map((entry, idx) => {
+            const isActive = idx === heroIndex;
+            return (
+              <button
+                key={entry.id}
+                onClick={(e) => { e.stopPropagation(); setHeroIndex(idx); }}
+                aria-label={`Show ${getTitle(entry)}`}
+                className="rounded-full transition-all duration-300"
+                style={{
+                  width: isActive ? 20 : 6,
+                  height: 6,
+                  background: isActive ? "#e8a020" : "rgba(255,255,255,0.35)",
+                }}
+              />
+            );
+          })}
         </div>
-      </div>
+      )}
     </section>
   );
 }
@@ -2421,10 +2346,10 @@ const PosterCard = React.memo(function PosterCard({
 
   const sizeClasses =
     size === "large"
-      ? "w-[240px] min-w-[240px] md:w-[280px] md:min-w-[280px] lg:w-[320px] lg:min-w-[320px]"
+      ? "w-[280px] min-w-[280px] md:w-[320px] md:min-w-[320px] lg:w-[360px] lg:min-w-[360px]"
       : size === "grid"
         ? "w-full min-w-0"
-        : "w-[160px] min-w-[160px] sm:w-[190px] sm:min-w-[190px] lg:w-[220px] lg:min-w-[220px]";
+        : "w-[200px] min-w-[200px] sm:w-[230px] sm:min-w-[230px] lg:w-[260px] lg:min-w-[260px]";
 
   return (
     <motion.div
@@ -3743,7 +3668,7 @@ const PATH_TO_TAB: Partial<Record<string, Tab>> = {
   "/movies":    "movies",
   "/tv-shows":  "series",
   "/anime":     "anime",
-  "/mood":      "mood",
+  "/schedule":  "schedule",
   "/lists":     "lists",
   "/library":   "mylist",
 };
@@ -3752,7 +3677,7 @@ const TAB_TO_PATH: Record<string, string> = {
   movies:    "/movies",
   series:    "/tv-shows",
   anime:     "/anime",
-  mood:      "/mood",
+  schedule:  "/schedule",
   lists:     "/lists",
   mylist:    "/library",
   watchlist: "/library",
@@ -5394,6 +5319,8 @@ export default function GoodFilmApp() {
         onSettingsOpen={() => setSettingsOpen(true)}
         currentUser={currentUser}
         userProfile={userProfile}
+        library={library}
+        onOpenItem={(tmdbId, mt) => openDetail({ id: tmdbId } as MediaItem, mt)}
       />
 
       <TopPillNav
@@ -5462,7 +5389,7 @@ export default function GoodFilmApp() {
         onNavigateProfile={() => handleSetActiveTab("profile")}
       />
       {/* Extra bottom padding on mobile to clear the fixed bottom nav bar */}
-      <main className="mx-auto max-w-[1400px] px-3 pb-28 sm:px-5 sm:pb-16 lg:px-10 xl:px-14" style={{ scrollBehavior: "smooth" }}>
+      <main className="px-3 pb-28 sm:px-5 sm:pb-16 lg:px-10 xl:px-14" style={{ scrollBehavior: "smooth" }}>
         {(() => {
           if (activeTab === "profile") {
             return (
@@ -5532,8 +5459,10 @@ export default function GoodFilmApp() {
 
             return (
               <>
-                {/* ── Full cinematic hero — strongest on Home ── */}
-                <div className="-mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14">
+                {/* ── Full cinematic hero — breaks out of <main>'s max-w-[1400px] so it
+                     spans the true viewport edge-to-edge on wide screens, not just the
+                     content column's own padding ── */}
+                <div style={{ width: "100vw", marginLeft: "calc(50% - 50vw)", marginRight: "calc(50% - 50vw)" }}>
                   <Hero items={trendingMovies} fallbackItem={featured} onOpen={openDetail} onToggleWatchlist={toggleWatchlist} />
                 </div>
 
@@ -6314,11 +6243,13 @@ export default function GoodFilmApp() {
             );
           }
 
-          // ══════════════════════════════════════════════════════════════════
-          //  MOOD  —  Pick a feeling, we pick the picks
-          // ══════════════════════════════════════════════════════════════════
-          if (activeTab === "mood") {
-            return <MoodBrowse onOpen={openDetail} />;
+          if (activeTab === "schedule") {
+            return (
+              <ScheduleView
+                library={library}
+                onOpen={(tmdbId, mt) => openDetail({ id: tmdbId } as MediaItem, mt)}
+              />
+            );
           }
 
           if (activeTab === "mylist" || activeTab === "lists" || activeTab === "watchlist" || activeTab === "watched") {
