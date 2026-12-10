@@ -183,14 +183,26 @@ export function sanitizeLibrary(input: unknown): UserLibrary {
     src?.userRatings   && typeof src.userRatings   === "object" ? src.userRatings   :
     {};
 
-  // Note: don't filter by validKeys — the app uses colon-keyed format ("movie:550")
-  // while keyFor() produces hyphen format ("movie-550"). Filtering would silently
-  // drop all ratings. Just validate the value is a finite number in [0, 10].
-  const ratings: Record<string, number> = Object.fromEntries(
-    Object.entries(ratingsSource)
-      .map(([k, v]) => [k, typeof v === "string" ? Number(v) : v] as const)
-      .filter(([_k, v]) => typeof v === "number" && !Number.isNaN(v) && v >= 0 && v <= 10)
-  ) as Record<string, number>;
+  // Migrate legacy colon-keyed ratings ("movie:550", stored on a 1–5 scale) to
+  // keyFor()'s hyphen format on the app-wide 0–10 scale ("movie-550"). An old
+  // MediaDetail bug wrote the colon form, which every reader (keyFor-based)
+  // couldn't find, making ratings look like they vanished. A hyphen entry for
+  // the same item (already correctly keyed/scaled) takes priority.
+  const validRating = (v: unknown): v is number =>
+    typeof v === "number" && !Number.isNaN(v) && v >= 0 && v <= 10;
+
+  const ratings: Record<string, number> = {};
+  for (const [k, raw] of Object.entries(ratingsSource)) {
+    if (!/^(movie|tv):/.test(k)) continue;
+    const v = (typeof raw === "string" ? Number(raw) : raw) as number;
+    const scaled = v * 2;
+    if (validRating(scaled)) ratings[k.replace(/^(movie|tv):/, "$1-")] = scaled;
+  }
+  for (const [k, raw] of Object.entries(ratingsSource)) {
+    if (/^(movie|tv):/.test(k)) continue;
+    const v = typeof raw === "string" ? Number(raw) : raw;
+    if (validRating(v)) ratings[k] = v;
+  }
 
   const watchingSource =
     src?.watching       && typeof src.watching       === "object" ? src.watching       :

@@ -1,7 +1,4 @@
-import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-
-const SLOW_AFTER_MS = 10_000;
 
 // Three light streaks sweeping across the canvas while the embed resolves.
 const STREAKS = [
@@ -11,26 +8,18 @@ const STREAKS = [
 ];
 
 /**
- * Full-cover loading state for the stream iframe. After 10s it offers the
- * next server, since a stuck embed rarely recovers on its own.
+ * Full-cover loading state for the stream iframe. The parent owns the
+ * slow-server timeout and auto-switches servers itself (with a FailoverToast),
+ * cinelite-style, instead of this component offering a manual "try next"
+ * button — so it's just the shimmer + label.
  */
 export function StreamLoader({
   serverName,
-  nextServerName,
-  onTryNext,
   compact = false,
 }: {
   serverName: string;
-  nextServerName?: string;
-  onTryNext?: () => void;
   compact?: boolean;
 }) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const t = window.setTimeout(() => setSlow(true), SLOW_AFTER_MS);
-    return () => window.clearTimeout(t);
-  }, []);
-
   return (
     <motion.div
       initial={{ opacity: 1 }}
@@ -70,23 +59,6 @@ export function StreamLoader({
         >
           Connecting to {serverName}
         </span>
-
-        {slow && onTryNext && nextServerName && (
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="flex flex-col items-center gap-2"
-          >
-            <span className="text-[12px] text-[var(--gf-text-dim)]">This server is slow right now.</span>
-            <button
-              onClick={onTryNext}
-              className="min-h-[44px] rounded-full border border-[var(--gf-amber-glow)] bg-[var(--gf-amber-subtle)] px-5 text-[12px] font-bold text-[var(--gf-amber)] transition hover:bg-[var(--gf-amber-glow)]"
-            >
-              Try {nextServerName}
-            </button>
-          </motion.div>
-        )}
       </div>
     </motion.div>
   );
