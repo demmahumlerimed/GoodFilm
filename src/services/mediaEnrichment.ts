@@ -88,6 +88,7 @@ export type EnrichedMedia = {
   numberOfSeasons: number | null;
   numberOfEpisodes: number | null;
   status: string | null;
+  networks: string[];
 
   // People
   cast: CastMember[]; // full credit list
@@ -140,6 +141,7 @@ type TMDbDetailRaw = {
   vote_count?: number;
   number_of_seasons?: number;
   number_of_episodes?: number;
+  networks?: Array<{ name: string }>;
   created_by?: Array<{ id: number; name: string }>;
   credits?: { cast?: CastMember[]; crew?: CrewMember[] };
   external_ids?: ExternalIds;
@@ -264,6 +266,7 @@ function buildFromRaw(mediaType: MediaType, raw: TMDbDetailRaw): EnrichedMedia {
     numberOfSeasons: raw.number_of_seasons ?? null,
     numberOfEpisodes: raw.number_of_episodes ?? null,
     status: raw.status || null,
+    networks: (raw.networks || []).map((n) => n.name),
     cast,
     topCast: cast.slice(0, 12),
     director,

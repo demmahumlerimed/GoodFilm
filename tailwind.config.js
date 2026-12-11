@@ -8,9 +8,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ["'Cormorant Garamond'", 'Georgia', 'serif'],
+        display: ["'Space Grotesk'", 'system-ui', 'sans-serif'],
         body:    ["'Bricolage Grotesque'", 'system-ui', 'sans-serif'],
-        serif:   ["'Cormorant Garamond'", 'Georgia', 'serif'],
+        serif:   ["'Space Grotesk'", 'system-ui', 'sans-serif'],
         mono:    ["'JetBrains Mono'", 'ui-monospace', 'monospace'],
       },
       keyframes: {
@@ -48,6 +48,16 @@ export default {
           '0%':   { backgroundPosition: '200% 0' },
           '100%': { backgroundPosition: '-200% 0' },
         },
+        // Hero slide-bar: active dot fills left-to-right over the rotate interval
+        'dot-fill': {
+          '0%':   { transform: 'scaleX(0)' },
+          '100%': { transform: 'scaleX(1)' },
+        },
+        // Ambient wash: slow drifting swirl behind the hero's color-extracted glow
+        'wash-drift': {
+          '0%, 100%': { transform: 'translate(-4%, -2%) scale(1)' },
+          '50%':       { transform: 'translate(4%, 3%) scale(1.12)' },
+        },
       },
       animation: {
         shimmer:       'shimmer 1.8s linear infinite',
@@ -57,6 +67,9 @@ export default {
         'fade-up':     'fade-up 0.5s cubic-bezier(0.22,1,0.36,1) both',
         'glow-pulse':  'glow-pulse 2.4s ease-in-out infinite',
         'skeleton':    'skeleton 1.8s linear infinite',
+        // Duration is overridden inline per use to match the live rotate interval
+        'dot-fill':    'dot-fill 1ms linear forwards',
+        'wash-drift':  'wash-drift 18s ease-in-out infinite',
       },
     },
   },

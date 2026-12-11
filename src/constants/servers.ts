@@ -35,17 +35,40 @@ const VIDLINK_PARAMS =
 // own docs (embed.cinelite.xyz) cover both an AniList-id anime route and a
 // FebBox-token sync event, which is likely what was meant; no separate
 // standalone "AniList FebBox" embed API was found.
+//
+// Reordered 2026-12, twice:
+// Pass 1 used researched pros/cons only (moviestreamingapi.com tier list +
+// FMHY Stream Site Grading + general web search) — desk research, no hands-on
+// testing. Pass 2 (this order) replaces it with actual hands-on testing: real
+// playback of a real released movie (The Godfather, tmdb 238) through every
+// server via the in-app picker, checking for popup/redirect ads, stuck
+// loading, and subtitle support. Several desk-research rankings didn't hold
+// up — e.g. CineLite and Vidora were researched as reputable but both fired
+// popup-ad redirects and had reliability problems in actual testing:
+//   1. bingeapi   — plays clean, no ads, built-in subs + OpenSubtitles + upload, own 4K mirrors
+//   2. vidlinkpro — plays clean, no ads observed, subs wired via our subUrl injection
+//   3. vidgold    — plays clean, no ads observed
+//   4. vidqueen   — plays clean, no ads observed
+//   5. vidyst     — plays excellently, no ads observed, but NO subtitle button in its own player at all
+//   6. vidfastpro — plays fine, but fired a popup-ad redirect (ophionborish.cfd) on click
+//   7. cinesrc    — plays fine, but fired a popup-ad redirect on the play click
+//   8. vidora     — fired a popup-ad redirect (same ad network as VidFast) AND got stuck on a black screen
+//   9. cinelite   — fired a popup-ad redirect (inkvm.com) AND never finished loading after 20+s — worst of the nine
 export const SERVERS: ServerConfig[] = [
   {
-    key: "vidyst",
-    label: "Vidy",
-    short: "Vidy",
-    badges: ["HD", "Fast"],
-    // Docs: https://www.vidy.st/#docs — /movie/{tmdbId}, /tv/{tmdbId}/{season}/{episode}
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidy.st/tv/${tmdbId}/${season}/${episode}?color=e8a020&autoplay=true&nextEpisode=true&episodeSelector=true&autoplayNextEpisode=true`
-        : `https://vidy.st/movie/${tmdbId}?color=e8a020&autoplay=true`,
+    key: "bingeapi",
+    label: "BingeAPI",
+    short: "BingeAPI",
+    badges: ["4K", "Subs"],
+    // Docs: https://bingeapi.com/docs/ — served from bingeapi.st, not bingeapi.com
+    buildUrl: ({ type, tmdbId, season, episode, subUrl, subLabel }) => {
+      const subParams = subUrl
+        ? `&sub_url=${encodeURIComponent(subUrl)}&sub_label=${encodeURIComponent(subLabel || "Subtitles")}`
+        : "";
+      return type === "tv"
+        ? `https://bingeapi.st/embed/tv/${tmdbId}/${season}/${episode}?color=e8a020${subParams}`
+        : `https://bingeapi.st/embed/movie/${tmdbId}?color=e8a020${subParams}`;
+    },
   },
   {
     key: "vidlinkpro",
@@ -62,6 +85,39 @@ export const SERVERS: ServerConfig[] = [
     },
   },
   {
+    key: "vidgold",
+    label: "VidGold",
+    short: "VidGold",
+    badges: ["HD"],
+    // Docs: https://vidgold.net/ — served from player.vidgold.net, not vidgold.net itself
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://player.vidgold.net/embed/tv/${tmdbId}/${season}/${episode}?primarycolor=e8a020`
+        : `https://player.vidgold.net/embed/movie/${tmdbId}?primarycolor=e8a020`,
+  },
+  {
+    key: "vidqueen",
+    label: "VidQueen",
+    short: "VidQueen",
+    badges: ["HD"],
+    // Docs: https://vidqueen.st/#embed — /embed/movie/{id}, /embed/tv/{id}/{season}/{episode}
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://vidqueen.st/embed/tv/${tmdbId}/${season}/${episode}?autoplay=true&primarycolor=e8a020&autonext=true`
+        : `https://vidqueen.st/embed/movie/${tmdbId}?autoplay=true&primarycolor=e8a020`,
+  },
+  {
+    key: "vidyst",
+    label: "Vidy",
+    short: "Vidy",
+    badges: ["HD", "Fast"],
+    // Docs: https://www.vidy.st/#docs — /movie/{tmdbId}, /tv/{tmdbId}/{season}/{episode}
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://vidy.st/tv/${tmdbId}/${season}/${episode}?color=e8a020&autoplay=true&nextEpisode=true&episodeSelector=true&autoplayNextEpisode=true`
+        : `https://vidy.st/movie/${tmdbId}?color=e8a020&autoplay=true`,
+  },
+  {
     key: "vidfastpro",
     label: "VidFast Pro",
     short: "VidFast",
@@ -70,6 +126,17 @@ export const SERVERS: ServerConfig[] = [
       type === "tv"
         ? `https://vidfast.vc/tv/${tmdbId}/${season}/${episode}`
         : `https://vidfast.vc/movie/${tmdbId}`,
+  },
+  {
+    key: "cinesrc",
+    label: "CineSrc",
+    short: "CineSrc",
+    badges: ["HD"],
+    // Docs: https://cinesrc.st/docs — /embed/movie/{id}, /embed/tv/{id}?s=&e= (color needs %23 for #)
+    buildUrl: ({ type, tmdbId, season, episode }) =>
+      type === "tv"
+        ? `https://cinesrc.st/embed/tv/${tmdbId}?s=${season}&e=${episode}&color=%23e8a020`
+        : `https://cinesrc.st/embed/movie/${tmdbId}?color=%23e8a020`,
   },
   {
     key: "vidora",
@@ -84,54 +151,6 @@ export const SERVERS: ServerConfig[] = [
       return type === "tv"
         ? `https://vidora.ac/tv/${tmdbId}/${season}/${episode}?primaryColor=e8a020&autoplay=true&nextbutton=true${subParams}`
         : `https://vidora.ac/movie/${tmdbId}?primaryColor=e8a020&autoplay=true${subParams}`;
-    },
-  },
-  {
-    key: "cinesrc",
-    label: "CineSrc",
-    short: "CineSrc",
-    badges: ["HD"],
-    // Docs: https://cinesrc.st/docs — /embed/movie/{id}, /embed/tv/{id}?s=&e= (color needs %23 for #)
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://cinesrc.st/embed/tv/${tmdbId}?s=${season}&e=${episode}&color=%23e8a020`
-        : `https://cinesrc.st/embed/movie/${tmdbId}?color=%23e8a020`,
-  },
-  {
-    key: "vidqueen",
-    label: "VidQueen",
-    short: "VidQueen",
-    badges: ["HD"],
-    // Docs: https://vidqueen.st/#embed — /embed/movie/{id}, /embed/tv/{id}/{season}/{episode}
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://vidqueen.st/embed/tv/${tmdbId}/${season}/${episode}?autoplay=true&primarycolor=e8a020&autonext=true`
-        : `https://vidqueen.st/embed/movie/${tmdbId}?autoplay=true&primarycolor=e8a020`,
-  },
-  {
-    key: "vidgold",
-    label: "VidGold",
-    short: "VidGold",
-    badges: ["HD"],
-    // Docs: https://vidgold.net/ — served from player.vidgold.net, not vidgold.net itself
-    buildUrl: ({ type, tmdbId, season, episode }) =>
-      type === "tv"
-        ? `https://player.vidgold.net/embed/tv/${tmdbId}/${season}/${episode}?primarycolor=e8a020`
-        : `https://player.vidgold.net/embed/movie/${tmdbId}?primarycolor=e8a020`,
-  },
-  {
-    key: "bingeapi",
-    label: "BingeAPI",
-    short: "BingeAPI",
-    badges: ["4K", "Subs"],
-    // Docs: https://bingeapi.com/docs/ — served from bingeapi.st, not bingeapi.com
-    buildUrl: ({ type, tmdbId, season, episode, subUrl, subLabel }) => {
-      const subParams = subUrl
-        ? `&sub_url=${encodeURIComponent(subUrl)}&sub_label=${encodeURIComponent(subLabel || "Subtitles")}`
-        : "";
-      return type === "tv"
-        ? `https://bingeapi.st/embed/tv/${tmdbId}/${season}/${episode}?color=e8a020${subParams}`
-        : `https://bingeapi.st/embed/movie/${tmdbId}?color=e8a020${subParams}`;
     },
   },
   {

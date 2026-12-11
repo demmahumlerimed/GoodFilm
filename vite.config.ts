@@ -16,6 +16,15 @@ export default defineConfig({
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         },
       },
+      // Mirrors api/image-proxy.ts (the real Vercel edge function used in
+      // production) so the same /api/image-proxy?path=... URL works under
+      // plain `npm run dev` too — see colorExtract.ts for why this exists.
+      "/api/image-proxy": {
+        target: "https://image.tmdb.org",
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => new URL(path, "http://x").searchParams.get("path") || "/",
+      },
     },
   },
   build: {

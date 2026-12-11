@@ -2,7 +2,7 @@ import type { AppLanguage } from "../types";
 
 const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
   en: {
-    home: "Home", movies: "Movies", tvShows: "TV Shows", search: "Search",
+    home: "Home", movies: "Movies", tvShows: "Shows", search: "Search",
     settings: "Settings", language: "Language", data: "Data",
     importMovies: "Import Movies", exportMovies: "Export Movies",
     account: "Account", login: "Login", signUp: "Sign Up",

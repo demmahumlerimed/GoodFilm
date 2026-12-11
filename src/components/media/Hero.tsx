@@ -1,27 +1,36 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Film, Info, Play } from "lucide-react";
+import { Phosphor } from "@lucasmarkes/hairline/react";
+import { Bookmark, Play, Star } from "lucide-react";
 import { BACKDROP_BASE } from "../../config";
-import { tmdbFetch } from "../../services/tmdb";
+import { tmdbFetch, fetchTMDBLogoPath } from "../../services/tmdb";
 import { omdbFetch } from "../../services/omdb";
 import { getTitle, getYear } from "../../utils/library";
+import { cn } from "../../utils/cn";
+import { extractAccentColor } from "../../utils/colorExtract";
 import type { MediaItem, MediaType, VideoResult } from "../../types";
 
-const HERO_GENRE_THEMES: Record<number, { bg1: string; bg2: string; accent: string; btnBg: string; btnShadow: string }> = {
-  28:   { bg1:"#2a0a00", bg2:"#160400", accent:"#ff6030", btnBg:"#d45020", btnShadow:"rgba(212,80,32,0.55)"  },
-  12:   { bg1:"#001a0a", bg2:"#000d05", accent:"#00d964", btnBg:"#00b050", btnShadow:"rgba(0,176,80,0.55)"   },
-  16:   { bg1:"#001c1c", bg2:"#000e0e", accent:"#00e5e5", btnBg:"#00acc1", btnShadow:"rgba(0,172,193,0.55)"  },
-  35:   { bg1:"#201400", bg2:"#120a00", accent:"#ffd600", btnBg:"#f9a825", btnShadow:"rgba(249,168,37,0.55)" },
-  80:   { bg1:"#280000", bg2:"#140000", accent:"#ff1a1a", btnBg:"#b71c1c", btnShadow:"rgba(183,28,28,0.55)"  },
-  18:   { bg1:"#080818", bg2:"#04040e", accent:"#7c83e0", btnBg:"#5c6bc0", btnShadow:"rgba(92,107,192,0.55)" },
-  14:   { bg1:"#001020", bg2:"#000810", accent:"#40a0ff", btnBg:"#1565c0", btnShadow:"rgba(21,101,192,0.55)" },
-  27:   { bg1:"#130018", bg2:"#08000e", accent:"#b040e0", btnBg:"#7b1fa2", btnShadow:"rgba(123,31,162,0.55)" },
-  9648: { bg1:"#00101a", bg2:"#000810", accent:"#00aaff", btnBg:"#0277bd", btnShadow:"rgba(2,119,189,0.55)"  },
-  10749:{ bg1:"#220010", bg2:"#120008", accent:"#f06292", btnBg:"#c2185b", btnShadow:"rgba(194,24,91,0.55)"  },
-  878:  { bg1:"#000820", bg2:"#000410", accent:"#40c4ff", btnBg:"#0288d1", btnShadow:"rgba(2,136,209,0.55)"  },
-  53:   { bg1:"#200c00", bg2:"#100600", accent:"#ff9800", btnBg:"#e65100", btnShadow:"rgba(230,81,0,0.55)"   },
+// ── Genre-driven accent themes — used only as a subtle tint (title glow,
+// button color) over a neutral backdrop, never to recolor the whole section.
+export const HERO_GENRE_THEMES: Record<number, { bg1: string; bg2: string; accent: string; btnBg: string; btnShadow: string }> = {
+  28:   { bg1:"#2a0a00", bg2:"#160400", accent:"#ff6030", btnBg:"#d45020", btnShadow:"rgba(212,80,32,0.55)"  }, // Action
+  12:   { bg1:"#001a0a", bg2:"#000d05", accent:"#00d964", btnBg:"#00b050", btnShadow:"rgba(0,176,80,0.55)"   }, // Adventure
+  16:   { bg1:"#001c1c", bg2:"#000e0e", accent:"#00e5e5", btnBg:"#00acc1", btnShadow:"rgba(0,172,193,0.55)"  }, // Animation
+  35:   { bg1:"#201400", bg2:"#120a00", accent:"#ffd600", btnBg:"#f9a825", btnShadow:"rgba(249,168,37,0.55)" }, // Comedy
+  80:   { bg1:"#280000", bg2:"#140000", accent:"#ff1a1a", btnBg:"#b71c1c", btnShadow:"rgba(183,28,28,0.55)"  }, // Crime
+  18:   { bg1:"#080818", bg2:"#04040e", accent:"#7c83e0", btnBg:"#5c6bc0", btnShadow:"rgba(92,107,192,0.55)" }, // Drama
+  14:   { bg1:"#001020", bg2:"#000810", accent:"#40a0ff", btnBg:"#1565c0", btnShadow:"rgba(21,101,192,0.55)" }, // Fantasy
+  27:   { bg1:"#130018", bg2:"#08000e", accent:"#b040e0", btnBg:"#7b1fa2", btnShadow:"rgba(123,31,162,0.55)" }, // Horror
+  9648: { bg1:"#00101a", bg2:"#000810", accent:"#00aaff", btnBg:"#0277bd", btnShadow:"rgba(2,119,189,0.55)"  }, // Mystery
+  10749:{ bg1:"#220010", bg2:"#120008", accent:"#f06292", btnBg:"#c2185b", btnShadow:"rgba(194,24,91,0.55)"  }, // Romance
+  878:  { bg1:"#000820", bg2:"#000410", accent:"#40c4ff", btnBg:"#0288d1", btnShadow:"rgba(2,136,209,0.55)"  }, // Sci-Fi
+  53:   { bg1:"#200c00", bg2:"#100600", accent:"#ff9800", btnBg:"#e65100", btnShadow:"rgba(230,81,0,0.55)"   }, // Thriller
 };
-const HERO_DEFAULT_THEME = { bg1:"#1a0000", bg2:"#0a0000", accent:"#00e676", btnBg:"#00c853", btnShadow:"rgba(0,200,83,0.55)" };
+export const HERO_DEFAULT_THEME = { bg1:"#1a0000", bg2:"#0a0000", accent:"#00e676", btnBg:"#00c853", btnShadow:"rgba(0,200,83,0.55)" };
+
+// Single source of truth for the auto-rotate timing — shared by the
+// interval that advances heroIndex and the dot indicator's fill animation.
+const ROTATE_MS = 15000;
 
 const GENRES: Record<number, string> = {
   28:"Action", 12:"Adventure", 16:"Animation", 35:"Comedy", 80:"Crime",
@@ -36,25 +45,39 @@ export function Hero({
   fallbackItem,
   onOpen,
   onToggleWatchlist,
+  watchlistKeys,
+  onThemeChange,
 }: {
   items: MediaItem[];
   fallbackItem?: MediaItem | null;
   onOpen: (item: MediaItem, mediaType: MediaType) => void;
   onToggleWatchlist: (item: MediaItem, mediaType: MediaType) => void;
+  watchlistKeys: Set<string>;
+  // Reports the currently-rotating hero item's accent color, so a parent
+  // page can tint the content below in step with the hero instead of
+  // freezing it to whichever item happened to be first.
+  onThemeChange?: (bg1: string) => void;
 }) {
-  const sourceItems = items.length ? items : fallbackItem ? [fallbackItem] : [];
+  const sourceItems = (items.length ? items : fallbackItem ? [fallbackItem] : []).slice(0, 4);
   const [heroIndex, setHeroIndex]   = useState(0);
   const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [omdbData, setOmdbData]     = useState<{ imdb: string | null; metacritic: string | null }>({ imdb: null, metacritic: null });
+  const [logoData, setLogoData]     = useState<{ path: string | null; width: number; height: number }>({ path: null, width: 0, height: 0 });
+  // Accent color sampled from the active backdrop's own artwork — keeps the
+  // last successful extraction on screen while the next one is in flight
+  // instead of flashing back to the genre-theme fallback between items.
+  const [extractedColor, setExtractedColor] = useState<string | null>(null);
 
   useEffect(() => { setHeroIndex(0); }, [sourceItems.length, sourceItems[0]?.id]);
 
+  // Auto-rotate hero every ROTATE_MS
   useEffect(() => {
     if (sourceItems.length <= 1) return;
-    const t = window.setInterval(() => setHeroIndex(p => (p + 1) % sourceItems.length), 9000);
+    const t = window.setInterval(() => setHeroIndex(p => (p + 1) % sourceItems.length), ROTATE_MS);
     return () => window.clearInterval(t);
   }, [sourceItems.length]);
 
+  // Trailer key
   useEffect(() => {
     const cur = sourceItems[heroIndex];
     if (!cur) return;
@@ -70,6 +93,7 @@ export function Hero({
       }).catch(() => {});
   }, [heroIndex, sourceItems.length]);
 
+  // OMDB ratings
   useEffect(() => {
     const cur = sourceItems[heroIndex];
     if (!cur) { setOmdbData({ imdb: null, metacritic: null }); return; }
@@ -85,250 +109,316 @@ export function Hero({
       }).catch(() => {});
   }, [heroIndex, sourceItems.length]);
 
+  // Clear-logo image — shown instead of a plain text title when available
+  useEffect(() => {
+    const cur = sourceItems[heroIndex];
+    if (!cur) { setLogoData({ path: null, width: 0, height: 0 }); return; }
+    setLogoData({ path: null, width: 0, height: 0 });
+    const mt: MediaType = cur.media_type || (cur.first_air_date ? "tv" : "movie");
+    fetchTMDBLogoPath(mt, cur.id).then((data) => setLogoData(data)).catch(() => {});
+  }, [heroIndex, sourceItems.length]);
+
+  // Ambient accent color — sampled from the active item's own backdrop
+  // artwork instead of a fixed genre lookup (see extractAccentColor).
+  useEffect(() => {
+    const cur = sourceItems[heroIndex];
+    if (!cur?.backdrop_path) return;
+    let cancelled = false;
+    extractAccentColor(cur.backdrop_path).then((color) => {
+      if (!cancelled && color) setExtractedColor(color);
+    });
+    return () => { cancelled = true; };
+  }, [heroIndex, sourceItems.length]);
+
   const item = sourceItems[heroIndex] || fallbackItem || null;
+
+  const primaryGid = item ? (item.genre_ids || [])[0] : undefined;
+  const theme = (primaryGid !== undefined ? HERO_GENRE_THEMES[primaryGid] : undefined) ?? HERO_DEFAULT_THEME;
+
+  // Hooks must run unconditionally on every render — compute `theme` above
+  // before the early return below, not after it.
+  useEffect(() => {
+    onThemeChange?.(extractedColor ?? theme.bg1);
+  }, [extractedColor, theme.bg1]);
+
   if (!item) return <div className="h-[600px] bg-black" />;
 
-  const mediaType: MediaType   = item.media_type || (item.first_air_date ? "tv" : "movie");
-  const backdrop  = item.backdrop_path ? `${BACKDROP_BASE}${item.backdrop_path}` : "";
-  const charImg   = item.poster_path
-    ? `https://image.tmdb.org/t/p/w780${item.poster_path}`
-    : backdrop;
+  const mediaType: MediaType = item.media_type || (item.first_air_date ? "tv" : "movie");
+  const backdrop = item.backdrop_path ? `${BACKDROP_BASE}${item.backdrop_path}` : "";
 
   const genres    = (item.genre_ids || []).slice(0, 4).map(id => GENRES[id]).filter(Boolean);
   const year      = getYear(item);
   const isTv      = mediaType === "tv";
+  const subtitle  = isTv ? "Season 1" : year ? `${year}` : "";
   const rating    = item.vote_average || 0;
+  const starCount = Math.round(rating / 2); // 0-5
   const imdbLabel = omdbData.imdb || (rating > 0 ? rating.toFixed(1) : null);
-
-  const primaryGid = (item.genre_ids || [])[0];
-  const theme = HERO_GENRE_THEMES[primaryGid] ?? HERO_DEFAULT_THEME;
-
-  const n       = sourceItems.length;
-  const VISIBLE = Math.min(5, n);
-  const half    = Math.floor(VISIBLE / 2);
-  const carouselIndices = Array.from({ length: VISIBLE }, (_, i) => (heroIndex - half + i + n) % n);
+  const inWatchlist = watchlistKeys.has(`${mediaType}-${item.id}`);
+  // Same color AppShell tints the page with below the Hero (via onThemeChange)
+  // — used to tint the bottom scrim's dark end too, so the Hero's own ending
+  // tone matches what comes right after it instead of fading to neutral black
+  // and leaving a hard "wall" at the seam.
+  const accentColor = extractedColor ?? theme.bg1;
 
   return (
     <section
-      className="relative isolate w-full overflow-hidden"
+      className="relative w-full overflow-hidden cursor-pointer"
+      onClick={() => onOpen(item, mediaType)}
       style={{
-        height: "clamp(560px, 84svh, 940px)",
-        background: `radial-gradient(ellipse 90% 75% at 62% 38%, ${theme.bg1} 0%, ${theme.bg2} 48%, #000 100%)`,
-        transition: "background 0.9s ease",
+        height: "clamp(500px, 100vh, 980px)",
+        // Neutral near-black base — the genre theme only tints the title glow
+        // and primary button below, not the whole section's background.
+        background: "radial-gradient(ellipse 90% 75% at 62% 38%, #0d0d10 0%, #060607 48%, #000 100%)",
+        contain: "layout style",
       }}
     >
-      {/* Film-rebate marks — editorial amber hairlines */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[7] h-[1.5px]" style={{ background: `linear-gradient(90deg, transparent, ${theme.accent} 18%, ${theme.accent} 82%, transparent)`, opacity: 0.4 }} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[7] h-[1.5px]" style={{ background: `linear-gradient(90deg, transparent, ${theme.accent} 18%, ${theme.accent} 82%, transparent)`, opacity: 0.4 }} />
+      {/* ── Single full-bleed backdrop image ── */}
       <AnimatePresence mode="sync">
         <motion.div
           key={`bgtint-${heroIndex}`}
           initial={{ opacity: 0 }}
-          animate={{ opacity: 0.22 }}
+          animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 1.1 }}
-          className="pointer-events-none absolute inset-0 z-[0]"
-          style={{ filter: "blur(72px) saturate(1.6)" }}
+          className="absolute inset-0 z-[0]"
+          style={{ filter: "saturate(1.1) contrast(1.03)" }}
         >
           {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover" />}
         </motion.div>
       </AnimatePresence>
 
+      {/* ── Film grain — desktop only (CSS, not JS) ── */}
       <div
-        className="pointer-events-none absolute inset-0 z-[1] opacity-[0.032] mix-blend-screen"
+        className="pointer-events-none absolute inset-0 z-[1] hidden opacity-[0.032] mix-blend-screen md:block"
         style={{
           backgroundImage:`url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23g)'/%3E%3C/svg%3E")`,
           backgroundRepeat:"repeat", backgroundSize:"160px 160px",
         }}
       />
 
-      <AnimatePresence mode="sync">
-        <motion.div
-          key={`char-${heroIndex}`}
-          initial={{ opacity: 0, x: 28 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.85, ease: [0.25, 0.46, 0.45, 0.94] }}
-          className="pointer-events-none absolute inset-y-0 right-0 z-[2] hidden w-[58%] md:block lg:w-[54%]"
-          style={{
-            WebkitMaskImage: [
-              "linear-gradient(to left,  black 10%, rgba(0,0,0,.75) 42%, rgba(0,0,0,.2) 68%, transparent 92%)",
-              "linear-gradient(to top,   transparent 0%,  black 22%)",
-            ].join(", "),
-            maskImage: [
-              "linear-gradient(to left,  black 10%, rgba(0,0,0,.75) 42%, rgba(0,0,0,.2) 68%, transparent 92%)",
-              "linear-gradient(to top,   transparent 0%,  black 22%)",
-            ].join(", "),
-            WebkitMaskComposite: "source-in",
-            maskComposite:       "intersect",
-          }}
-        >
-          {charImg && (
-            <img
-              src={charImg}
-              alt={getTitle(item)}
-              className="h-full w-full object-cover object-top"
-              style={{ filter: "contrast(1.06) saturate(0.85)" }}
-            />
-          )}
-        </motion.div>
-      </AnimatePresence>
+      {/* ── Legibility scrim — bottom-up like a single cohesive image ──
+          Front-loaded: stays near-opaque through the lower third (where the
+          title/logo sits) instead of easing off by the midpoint, so a
+          light-colored logo over a bright backdrop (desert daylight, snow,
+          etc.) still has a dark backing to sit on. */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[92%]"
+        style={{
+          // Same alpha progression as before (full tool contrast for the
+          // title/logo at 0-32%, easing off through 65%) — just tinted with
+          // accentColor instead of flat black, so the hero's ending tone
+          // matches AppShell's ambient tint right below it.
+          background:
+            `linear-gradient(to top, ${accentColor} 0%, ${accentColor}eb 32%, ${accentColor}8c 65%, transparent 100%)`,
+        }}
+      />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-28 bg-gradient-to-b from-black/50 to-transparent" />
 
-      <div className="pointer-events-none absolute inset-0 z-[3] bg-[linear-gradient(90deg,rgba(0,0,0,1)_0%,rgba(0,0,0,.97)_28%,rgba(0,0,0,.72)_46%,rgba(0,0,0,.12)_66%,transparent_100%)]" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-32 bg-gradient-to-b from-black/55 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-64 bg-gradient-to-t from-black via-black/88 to-transparent" />
-
-      <div className="absolute inset-0 z-[4] flex flex-col justify-center pb-40 pt-20 pl-6 sm:pl-10 md:pl-14 lg:pl-20 sm:pt-24 md:pt-28">
+      {/* ── Information block — bottom-left, like a real full-bleed hero ── */}
+      <div className="absolute inset-0 z-[4] flex flex-col justify-end overflow-hidden px-6 pb-16 sm:px-10 sm:pb-20 md:px-14 md:pb-24 lg:px-20">
         <motion.div
           key={`info-${heroIndex}`}
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="flex w-full max-w-[min(480px,56%)] flex-col items-start text-left"
+          className="flex w-full max-w-[640px] flex-col items-start text-left"
         >
-          {/* Editorial display title — Cormorant Garamond italic, cream */}
-          <motion.h1
-            key={`title-${heroIndex}`}
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.06 }}
-            className="mb-2 italic leading-[0.88] tracking-[-0.015em]"
-            style={{
-              fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: "var(--type-display-1)",
-              color: "var(--gf-cream)",
-              textShadow: "0 3px 18px rgba(0,0,0,.9)",
-            }}
-          >
-            {getTitle(item)}
-          </motion.h1>
-
-          {/* Small-caps meta band: year · genre · rating */}
-          <motion.div
-            key={`meta-${heroIndex}`}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, delay: 0.14 }}
-            className="mb-6 flex items-center gap-[9px] font-mono text-[11px] uppercase tracking-[0.13em] text-white/45"
-          >
-            {year && year !== "—" && <span>{year}</span>}
-            {year && year !== "—" && genres[0] && <span style={{ color: theme.accent }}>·</span>}
-            {genres[0] && <span>{genres[0]}</span>}
-            {isTv && <React.Fragment><span style={{ color: theme.accent }}>·</span><span>Series</span></React.Fragment>}
-            {imdbLabel && <React.Fragment><span style={{ color: theme.accent }}>·</span><span style={{ color: theme.accent }}>★ {imdbLabel}</span></React.Fragment>}
-          </motion.div>
-
-          {item.overview && (
-            <motion.p
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              transition={{ duration: 0.4, delay: 0.30 }}
-              className="mb-7 max-w-[350px] text-[13px] leading-[1.82] text-white/62 md:text-[13.5px]"
+          {/* Title — clear-logo image when TMDB has one, plain text otherwise */}
+          {logoData.path ? (
+            <motion.img
+              key={`logo-${heroIndex}`}
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.06 }}
+              src={`${BACKDROP_BASE}${logoData.path}`}
+              alt={getTitle(item)}
+              className="mb-1 h-[80px] w-[220px] object-contain object-left-bottom sm:h-[96px] sm:w-[260px] md:h-[112px] md:w-[320px]"
+              style={{
+                // A single drop-shadow isn't enough for a light/white logo over a
+                // bright backdrop (e.g. a desert daylight scene) — it just vanishes.
+                // Stack several at increasing blur radii to build a solid dark halo
+                // around the logo's own transparent artwork, independent of what's
+                // behind it.
+                filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.95)) drop-shadow(0 0 10px rgba(0,0,0,0.9)) drop-shadow(0 0 24px rgba(0,0,0,0.75)) drop-shadow(0 0 48px rgba(0,0,0,0.5))",
+              }}
+            />
+          ) : (
+            <motion.h1
+              key={`title-${heroIndex}`}
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.06 }}
+              className="font-display mb-1 line-clamp-2 leading-[0.95] uppercase tracking-wide"
+              style={{
+                fontSize: "clamp(36px, 5.5vw, 76px)",
+                fontWeight: 700,
+                color: theme.accent,
+                textShadow: `0 0 48px ${theme.accent}50, 0 3px 10px rgba(0,0,0,.95)`,
+              }}
             >
-              {item.overview.slice(0, 180)}{item.overview.length > 180 ? "…" : ""}
+              {getTitle(item)}
+            </motion.h1>
+          )}
+
+          {/* Season / Year subtitle */}
+          {subtitle && (
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4, delay: 0.12 }}
+              className="mb-3 text-[16px] font-semibold text-white/75 sm:text-[18px]"
+            >
+              {subtitle}
             </motion.p>
           )}
 
+          {/* 5-star rating */}
           <motion.div
-            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.38 }}
-            className="relative z-10 flex items-center gap-3 pointer-events-auto"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.4, delay: 0.18 }}
+            className="mb-3 flex items-center gap-1"
           >
-            {trailerKey ? (
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.06, filter: "brightness(1.12)" }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => window.open(`https://www.youtube.com/watch?v=${trailerKey}`, "_blank")}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-[10px] text-[13px] font-bold text-white transition"
-                style={{ background: theme.btnBg, boxShadow: `0 4px 28px ${theme.btnShadow}` }}
-              >
-                <Play size={12} className="fill-white shrink-0" />
-                Watch Trailer
-              </motion.button>
-            ) : (
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.06, filter: "brightness(1.12)" }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => onOpen(item, mediaType)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-[10px] text-[13px] font-bold text-white transition"
-                style={{ background: theme.btnBg, boxShadow: `0 4px 28px ${theme.btnShadow}` }}
-              >
-                <Play size={12} className="fill-white shrink-0" />
-                Watch
-              </motion.button>
+            {[1,2,3,4,5].map(i => (
+              <Star
+                key={i} size={18}
+                className={i <= starCount ? "fill-[#ffd700] text-[#ffd700]" : "fill-white/15 text-white/15"}
+              />
+            ))}
+            {imdbLabel && (
+              <span className="ml-2 text-[12px] text-white/38">{imdbLabel} / 10</span>
             )}
+          </motion.div>
 
+          {/* Genres with pipe separators */}
+          {genres.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4, delay: 0.24 }}
+              className="mb-5 flex flex-wrap items-center"
+            >
+              {genres.map((g, i) => (
+                <React.Fragment key={g}>
+                  {i > 0 && <span className="mx-2.5 select-none text-[14px] text-white/25">|</span>}
+                  <span className="text-[13px] font-medium text-white/62">{g}</span>
+                </React.Fragment>
+              ))}
+            </motion.div>
+          )}
+
+          {/* Overview */}
+          {item.overview && (
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4, delay: 0.30 }}
+              className="mb-7 max-w-[350px] text-[13px] leading-[1.82] text-white/48 md:text-[13.5px]"
+            >
+              {item.overview.slice(0, 145)}{item.overview.length > 145 ? "…" : ""}
+            </motion.p>
+          )}
+
+          {/* Pill buttons */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.38 }}
+            className="flex items-center gap-3"
+          >
+            {/* Primary pill — theme colour + play icon + first genre */}
             <motion.button
-              type="button"
+              whileHover={{ scale: 1.06, filter: "brightness(1.12)" }}
+              whileTap={{ scale: 0.95 }}
+              onClick={(e) => { e.stopPropagation(); onOpen(item, mediaType); }}
+              className="inline-flex items-center gap-2 rounded-full px-5 py-[10px] text-[13px] font-bold text-white transition"
+              style={{ background: theme.btnBg, boxShadow: `0 4px 28px ${theme.btnShadow}` }}
+            >
+              <Play size={13} className="fill-white shrink-0" />
+              {genres[0] ?? "Watch"}
+            </motion.button>
+
+            {/* Secondary outline pill — Trailer */}
+            <motion.button
               whileHover={{ scale: 1.06, backgroundColor: "rgba(255,255,255,0.09)" }}
               whileTap={{ scale: 0.95 }}
-              onClick={() => onOpen(item, mediaType)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/38 bg-transparent px-5 py-[10px] text-[13px] font-semibold text-white/80 backdrop-blur-sm transition hover:border-white/60 hover:text-white"
+              onClick={(e) => {
+                e.stopPropagation();
+                trailerKey
+                  ? window.open(`https://www.youtube.com/watch?v=${trailerKey}`, "_blank")
+                  : onOpen(item, mediaType);
+              }}
+              className="inline-flex items-center gap-2 rounded-full border border-white/38 bg-transparent px-5 py-[10px] text-[13px] font-semibold text-white/80 backdrop-blur-sm transition hover:border-white/60 hover:text-white"
             >
-              <Info size={13} className="shrink-0" />
-              More Info
+              Trailer
+            </motion.button>
+
+            {/* Bookmark / watchlist toggle */}
+            <motion.button
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
+              onClick={(e) => { e.stopPropagation(); onToggleWatchlist(item, mediaType); }}
+              aria-label={inWatchlist ? "Remove from watchlist" : "Add to watchlist"}
+              className={cn(
+                "flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-sm transition",
+                inWatchlist
+                  ? "border-[#e8a020]/60 bg-[#e8a020]/20 text-[#e8a020]"
+                  : "border-white/38 bg-transparent text-white/80 hover:border-white/60 hover:text-white"
+              )}
+            >
+              <Bookmark size={15} className={inWatchlist ? "fill-[#e8a020]" : ""} />
             </motion.button>
           </motion.div>
         </motion.div>
       </div>
 
-      <div className="absolute bottom-0 inset-x-0 z-[5] flex flex-col items-center pb-5">
-        <div className="flex items-end justify-center gap-3 px-4">
-          <AnimatePresence mode="popLayout">
-            {carouselIndices.map((idx, pos) => {
-              const entry    = sourceItems[idx];
-              const isActive = idx === heroIndex;
-              const dist     = Math.abs(pos - half);
-              const sizes = [
-                { h: 62, w: 44 },
-                { h: 82, w: 57 },
-                { h: 128, w: 88 },
-              ];
-              const { h, w } = sizes[Math.max(0, 2 - dist)];
-              const opacity  = isActive ? 1 : dist === 1 ? 0.68 : 0.42;
-              const ep = entry.poster_path
-                ? `https://image.tmdb.org/t/p/w185${entry.poster_path}`
-                : entry.backdrop_path
-                  ? `https://image.tmdb.org/t/p/w300${entry.backdrop_path}`
-                  : "";
+      {/* ── BOTTOM-LEFT: Hairline phosphor screen — desktop only, amber-tinted ── */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 0.85 }}
+        transition={{ duration: 1.2, delay: 0.6 }}
+        className="absolute bottom-4 left-20 z-[5] hidden w-[170px] lg:[@media(min-height:840px)]:block"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          ["--hairline-plate" as string]: "#000",
+          ["--hairline-hi" as string]: "var(--gf-amber)",
+          ["--hairline-edge" as string]: "var(--gf-text-muted)",
+          ["--hairline-mid" as string]: "var(--gf-text-dim)",
+          ["--hairline-lo" as string]: "#2a231b",
+        } as React.CSSProperties}
+      >
+        <Phosphor play intensity={0.6} theme="dark" label="Phosphor screen that glows where the pointer passes" />
+      </motion.div>
 
-              return (
-                <motion.button
-                  key={entry.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.82 }}
-                  animate={{ opacity, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.82 }}
-                  whileHover={!isActive ? { scale: 1.12, opacity: 0.92, y: -6 } : undefined}
-                  transition={{ duration: 0.3, delay: pos * 0.04 }}
-                  onClick={() => setHeroIndex(idx)}
-                  style={{
-                    width: w, height: h,
-                    borderRadius: 10,
-                    overflow: "hidden",
-                    flexShrink: 0,
-                    border: isActive
-                      ? "2px solid #e8a020"
-                      : "2px solid rgba(255,255,255,0.07)",
-                    boxShadow: isActive
-                      ? "0 0 22px rgba(232,160,32,0.55), 0 8px 32px rgba(0,0,0,.85)"
-                      : "0 4px 16px rgba(0,0,0,.6)",
-                    transition: "all 0.3s ease",
-                  }}
-                >
-                  {ep ? (
-                    <img src={ep} alt={getTitle(entry)} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-white/[0.05]">
-                      <Film size={12} className="text-white/20" />
-                    </div>
-                  )}
-                </motion.button>
-              );
-            })}
-          </AnimatePresence>
+      {/* ── Minimal dot indicators — bottom-right, out of the text block's way ── */}
+      {sourceItems.length > 1 && (
+        <div className="absolute bottom-6 right-6 z-[5] flex items-center gap-1.5 sm:bottom-8 sm:right-10 md:right-14 lg:right-20">
+          {sourceItems.slice(0, 10).map((entry, idx) => {
+            const isActive = idx === heroIndex;
+            return (
+              <button
+                key={entry.id}
+                onClick={(e) => { e.stopPropagation(); setHeroIndex(idx); }}
+                aria-label={`Show ${getTitle(entry)}`}
+                className="overflow-hidden rounded-full transition-[width] duration-300"
+                style={{
+                  width: isActive ? 32 : 6,
+                  height: 6,
+                  background: "rgba(255,255,255,0.3)",
+                }}
+              >
+                {isActive && (
+                  <span
+                    key={`fill-${heroIndex}`}
+                    className="block h-full w-full origin-left animate-dot-fill rounded-full bg-[#e8a020]"
+                    style={{ animationDuration: `${ROTATE_MS}ms` }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
-      </div>
+      )}
     </section>
   );
 }

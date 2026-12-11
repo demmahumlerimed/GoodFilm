@@ -16,11 +16,12 @@
 import React, { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Bookmark, ChevronRight, Play, RefreshCw, Star,
+  Bookmark, Play, RefreshCw, Star,
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { getTitle, getYear } from "../../utils/library";
 import { BACKDROP_BASE, POSTER_BASE } from "../../config";
+import { Hero } from "../media/Hero";
 import type { LibraryItem, MediaItem, MediaType, UserLibrary } from "../../types";
 
 // ── Local re-export of the StreamingRowItem shape (matches App.tsx definition) ─
@@ -97,12 +98,6 @@ export function MobileHome({
       ? watchlistCandidates[tonightPickIdx % watchlistCandidates.length]
       : null;
 
-  // Featured item — first trending movie or the passed `featured`
-  const heroItem = trendingMovies[0] || featured;
-  const heroType: MediaType =
-    heroItem?.media_type ||
-    (heroItem?.first_air_date ? "tv" : "movie");
-
   // Filter rows by category
   const filteredRows = homeRows.filter((row) => {
     if (category === "all") return true;
@@ -127,16 +122,14 @@ export function MobileHome({
         </div>
       )}
 
-      {/* ── 1. Featured Hero Card ── */}
-      {heroItem && (
-        <FeaturedHeroCard
-          item={heroItem}
-          mediaType={heroType}
-          inWatchlist={watchlistKeys.has(`${heroType}-${heroItem.id}`)}
-          onOpen={() => onOpen(heroItem, heroType)}
-          onToggleWatchlist={() => onToggleWatchlist(heroItem, heroType)}
-        />
-      )}
+      {/* ── 1. Hero — shared with desktop, reflows via CSS ── */}
+      <Hero
+        items={trendingMovies}
+        fallbackItem={featured}
+        onOpen={onOpen}
+        onToggleWatchlist={onToggleWatchlist}
+        watchlistKeys={watchlistKeys}
+      />
 
       {/* ── 2. Category Switcher ── */}
       <div className="px-4 pt-5 pb-1">
@@ -207,114 +200,6 @@ export function MobileHome({
 
       {/* Spacer for bottom nav */}
       <div className="h-2" />
-    </div>
-  );
-}
-
-// ── Featured Hero Card ─────────────────────────────────────────────────────────
-
-function FeaturedHeroCard({
-  item,
-  mediaType,
-  inWatchlist,
-  onOpen,
-  onToggleWatchlist,
-}: {
-  item: MediaItem;
-  mediaType: MediaType;
-  inWatchlist: boolean;
-  onOpen: () => void;
-  onToggleWatchlist: () => void;
-}) {
-  const backdrop = item.backdrop_path || item.poster_path;
-  const title = getTitle(item);
-  const year = getYear(item);
-  const score = item.vote_average?.toFixed(1);
-
-  return (
-    <div className="relative mx-0 overflow-hidden" style={{ height: "64vw", minHeight: 280, maxHeight: 420 }}>
-      {/* Backdrop */}
-      {backdrop ? (
-        <motion.img
-          initial={{ scale: 1.04, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.7, ease: "easeOut" }}
-          src={`${BACKDROP_BASE}${backdrop}`}
-          alt={title}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      ) : (
-        <div className="absolute inset-0 bg-gradient-to-br from-[#1a1a2e] to-[#04070b]" />
-      )}
-
-      {/* Gradient overlays */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#04070b] via-[#04070b]/50 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#04070b]/60 to-transparent" />
-
-      {/* Content */}
-      <div className="absolute bottom-0 left-0 right-0 px-4 pb-5">
-        {/* Type badge */}
-        <div className="mb-2 flex items-center gap-2">
-          <span className="rounded-full bg-[#e8a020] px-2.5 py-[3px] text-[11px] font-black uppercase tracking-[0.12em] text-black">
-            {mediaType === "tv" ? "Series" : "Film"}
-          </span>
-          {score && Number(score) > 0 && (
-            <span className="flex items-center gap-1 text-[11px] font-semibold text-white/70">
-              <Star size={10} className="fill-[#e8a020] text-[#e8a020]" />
-              {score}
-            </span>
-          )}
-        </div>
-
-        {/* Title */}
-        <motion.h2
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="mb-1 line-clamp-2 text-[26px] font-black leading-[1.05] tracking-[-0.03em] text-white"
-        >
-          {title}
-        </motion.h2>
-
-        {/* Meta */}
-        <p className="mb-3 text-[11px] text-white/45">
-          {year && year !== "—" ? year : ""}
-          {year && year !== "—" && item.overview ? "  ·  " : ""}
-          <span className="line-clamp-1 inline">{item.overview?.slice(0, 80)}</span>
-        </p>
-
-        {/* CTAs */}
-        <div className="flex items-center gap-2.5">
-          <motion.button
-            whileTap={{ scale: 0.94 }}
-            onClick={onOpen}
-            className="inline-flex h-12 items-center gap-2 rounded-2xl bg-[#e8a020] px-6 text-[15px] font-black text-black shadow-[0_4px_24px_rgba(232,160,32,0.35)] transition active:opacity-90"
-          >
-            <Play size={13} fill="currentColor" />
-            Watch Now
-          </motion.button>
-          <motion.button
-            whileTap={{ scale: 0.88 }}
-            onClick={onToggleWatchlist}
-            className={cn(
-              "flex h-12 w-12 items-center justify-center rounded-2xl border transition",
-              inWatchlist
-                ? "border-[#e8a020]/60 bg-[#e8a020]/20 text-[#e8a020]"
-                : "border-white/20 bg-black/40 text-white/70 backdrop-blur-sm"
-            )}
-          >
-            <Bookmark size={16} className={inWatchlist ? "fill-[#e8a020]" : ""} />
-          </motion.button>
-          <motion.button
-            whileTap={{ scale: 0.88 }}
-            onClick={onOpen}
-            className="flex h-12 items-center gap-1.5 rounded-2xl border border-white/18 bg-black/40 px-4 text-[13px] font-semibold text-white/75 backdrop-blur-sm transition"
-          >
-            Details
-            <ChevronRight size={13} />
-          </motion.button>
-        </div>
-      </div>
     </div>
   );
 }

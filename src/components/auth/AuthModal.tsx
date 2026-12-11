@@ -158,7 +158,7 @@ export function AuthModal({
               </div>
 
               <div className="mb-7">
-                <h2 className="font-display italic text-[28px] leading-[1.1] tracking-tight text-white sm:text-[32px]">
+                <h2 className="font-display text-[28px] leading-[1.1] tracking-tight text-white sm:text-[32px]">
                   {isLogin ? "Welcome back" : "Create account"}
                 </h2>
                 <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.1em] text-white/30">

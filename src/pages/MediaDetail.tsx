@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useParams, useNavigate, Link, NavLink } from "react-router-dom";
-import { Film, ArrowLeft, Star, Play, Plus, X, ExternalLink, Eye, Home, Tv, Search, Check, BookmarkCheck, Heart, Sparkles, Bell, Rss } from "lucide-react";
+import { useParams, useNavigate, useSearchParams, Link, NavLink } from "react-router-dom";
+import { Film, ArrowLeft, Star, Play, Plus, Eye, Home, Tv, Search, Check, BookmarkCheck, Heart, Sparkles, Bell, Rss, Shuffle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown, ThumbsDown, Download, Share2, PlayCircle } from "lucide-react";
 import { fetchTmdbMedia, fetchOmdbSupplement, type EnrichedMedia } from "../services/mediaEnrichment";
+import { tmdbFetch } from "../services/tmdb";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
 import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
 import { SERVERS, type ServerKey } from "../constants/servers";
@@ -38,6 +39,37 @@ function formatRuntime(m: number) {
   return h > 0 ? `${h}h ${min}m` : `${min}m`;
 }
 function formatYear(d?: string) { return d ? d.slice(0, 4) : "—"; }
+function formatAirDate(d?: string | null) {
+  if (!d) return null;
+  const date = new Date(d + "T00:00:00");
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+// Low/mid/high legibility scale for rating displays — independent of the
+// page's extracted ambient accent (a data-legibility need, not a brand color).
+function scoreColor(score: number) {
+  if (score <= 0) return "rgba(255,255,255,0.12)";
+  if (score < 5) return "rgba(248,81,73,0.75)";
+  if (score < 7) return "rgba(232,160,32,0.75)";
+  return "rgba(74,222,128,0.75)";
+}
+
+// ── TV detail tabs ────────────────────────────────────────────────────────────
+
+type TvTabKey = "episodes" | "similar" | "cast" | "trailers" | "ratings" | "details";
+type MovieTabKey = "similar" | "cast" | "trailers" | "details";
+type TabKey = TvTabKey | MovieTabKey;
+
+type TmdbEpisode = {
+  id: number;
+  episode_number: number;
+  name: string;
+  overview: string;
+  still_path: string | null;
+  air_date: string | null;
+  vote_average: number;
+  runtime: number | null;
+};
 
 // ── Letterboxd-style star rating (1–5, half-star steps) ──────────────────────
 
@@ -185,29 +217,29 @@ function InlinePlayer({
   tmdbId,
   season,
   episode,
-  title,
   imdbId,
   currentServer,
   onServerChange,
-  onClose,
+  userPicked,
 }: {
   mediaType: MediaType;
   tmdbId: string;
   season?: number;
   episode?: number;
-  title: string;
   imdbId?: string | null;
   currentServer: ServerKey;
   onServerChange: (key: ServerKey) => void;
-  onClose: () => void;
+  /** True once the viewer has explicitly picked a server (e.g. via the
+   *  external ServerPicker) — health updates then no longer override it. */
+  userPicked?: boolean;
 }) {
-  const [serverPanelOpen, setServerPanelOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failoverToast, setFailoverToast] = useState<{ from: string; to: string } | null>(null);
   const health = useServerHealth(true);
   const subtitle = useSubtitles(imdbId, season, episode);
   // Once the viewer picks a server, health updates no longer override it
   const userPickedRef = useRef(false);
+  useEffect(() => { if (userPicked) userPickedRef.current = true; }, [userPicked]);
 
   const server = SERVERS.find((s) => s.key === currentServer) ?? SERVERS[0];
   const url = server.buildUrl({
@@ -226,11 +258,6 @@ function InlinePlayer({
     [health]
   );
   const nextServer = orderedServers[(orderedServers.findIndex((s) => s.key === currentServer) + 1) % orderedServers.length];
-
-  const pick = (key: ServerKey) => {
-    userPickedRef.current = true;
-    onServerChange(key);
-  };
 
   useEffect(() => { setLoading(true); }, [url]);
 
@@ -260,11 +287,11 @@ function InlinePlayer({
   }, [failoverToast]);
 
   return (
-    <div className="flex w-full items-stretch gap-3 animate-fade-up">
+    <div className="w-full animate-fade-up">
       <motion.div
         layout
         transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-        className="relative min-w-0 flex-1 overflow-hidden rounded-2xl"
+        className="relative overflow-hidden rounded-2xl"
         style={{
           aspectRatio: "16 / 9",
           maxHeight: "clamp(360px, 70vh, 640px)",
@@ -297,65 +324,9 @@ function InlinePlayer({
           )}
         </AnimatePresence>
 
-        {/* Top bar: back + source chip (left) · centered title · open-in-window (right) —
-            kept entirely in the top strip so nothing overlaps the iframe's own bottom
-            control bar (seek, CC, settings, fullscreen all live there). */}
-        <div
-          className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
-          style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.75), transparent)" }}
-        >
-          <button
-            onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
-            style={{ color: "#fff" }}
-            aria-label="Back"
-          >
-            <ArrowLeft size={18} />
-          </button>
-
-          <p className="min-w-0 flex-1 truncate text-center text-[13px] font-semibold text-white/90">
-            {title}
-          </p>
-
-          <button
-            onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
-            style={{
-              background: "rgba(0,0,0,0.5)",
-              backdropFilter: "blur(16px)",
-              border: "0.75px solid rgba(255,255,255,0.13)",
-              color: "rgba(255,255,255,0.6)",
-            }}
-            title="Open in new window"
-          >
-            <ExternalLink size={13} />
-          </button>
-
-          <button
-            onClick={() => setServerPanelOpen((v) => !v)}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
-            style={{
-              background: serverPanelOpen ? "rgba(232,160,32,0.18)" : "rgba(0,0,0,0.5)",
-              backdropFilter: "blur(16px)",
-              border: serverPanelOpen
-                ? "0.75px solid rgba(232,160,32,0.45)"
-                : "0.75px solid rgba(255,255,255,0.13)",
-              color: "#e8a020",
-            }}
-            title="Switch source"
-          >
-            <span className="relative flex h-1.5 w-1.5 shrink-0">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e8a020] opacity-60" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#e8a020]" />
-            </span>
-            <span
-              className="hidden text-[11px] font-semibold sm:inline"
-              style={{ color: serverPanelOpen ? "#e8a020" : "rgba(255,255,255,0.7)" }}
-            >
-              {shortLabel}
-            </span>
-          </button>
-        </div>
+        {/* No GoodFilm chrome over the embed itself — the player is left on
+            its own (back/exit lives outside the player, above it; server
+            switching lives in the action row below it). */}
 
         {/* Failover toast — cinelite-style */}
         <AnimatePresence>
@@ -366,134 +337,158 @@ function InlinePlayer({
           )}
         </AnimatePresence>
       </motion.div>
+    </div>
+  );
+}
 
-      {/* Sources — a real layout sibling (not an overlay), so it sits genuinely
-          outside the iframe with zero overlap: opening it shrinks the player
-          via flex-1, it never covers any part of the video. */}
+// ── Server picker — dropdown pill, rendered beside the watch-mode action row ──
+
+function ServerPicker({
+  currentServer,
+  onChange,
+}: {
+  currentServer: ServerKey;
+  onChange: (key: ServerKey) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const health = useServerHealth(true);
+  const orderedServers = useMemo(
+    () => [...SERVERS.filter((s) => health[s.key] !== "down"), ...SERVERS.filter((s) => health[s.key] === "down")],
+    [health]
+  );
+  const server = SERVERS.find((s) => s.key === currentServer) ?? SERVERS[0];
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition-all active:scale-[0.97]"
+        style={{
+          background: open ? "rgba(232,160,32,0.1)" : "rgba(255,255,255,0.04)",
+          color: open ? "#e8a020" : "rgba(255,255,255,0.7)",
+          border: open ? "0.75px solid rgba(232,160,32,0.3)" : "0.75px solid rgba(255,255,255,0.08)",
+        }}
+      >
+        <span
+          className={"h-1.5 w-1.5 shrink-0 rounded-full " + (health[server.key] === "down" ? "bg-red-400" : "bg-emerald-400")}
+        />
+        {server.short}
+        <ChevronDown size={13} style={{ opacity: 0.6 }} />
+      </button>
+
       <AnimatePresence>
-        {serverPanelOpen && (
-          <motion.aside
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 280, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="shrink-0 overflow-hidden rounded-2xl"
-          >
-            <div
-              className="flex h-full w-[280px] flex-col overflow-y-auto"
-              style={{
-                background: "rgba(4,4,4,0.97)",
-                border: "0.75px solid rgba(255,255,255,0.08)",
-                boxShadow: "0 16px 48px rgba(0,0,0,0.5)",
-              }}
+        {open && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+              className="absolute left-0 top-[calc(100%+6px)] z-40 w-64 overflow-hidden rounded-xl"
+              style={{ background: "rgba(10,10,10,0.98)", border: "0.75px solid rgba(255,255,255,0.1)", boxShadow: "0 16px 48px rgba(0,0,0,0.6)" }}
             >
-              <div
-                className="flex shrink-0 items-center justify-between px-4 py-2"
-                style={{ borderBottom: "0.75px solid rgba(255,255,255,0.06)" }}
-              >
-                <div>
-                  <span
-                    className="text-[10px] font-semibold uppercase"
-                    style={{ color: "#555", letterSpacing: "1.4px" }}
+              {orderedServers.map((srv) => {
+                const active = srv.key === currentServer;
+                const status = health[srv.key] ?? "unknown";
+                return (
+                  <button
+                    key={srv.key}
+                    onClick={() => { onChange(srv.key); setOpen(false); }}
+                    className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
+                    style={{ opacity: status === "down" && !active ? 0.5 : 1 }}
                   >
-                    Sources
-                  </span>
-                  <div className="mt-0.5 text-[12px] font-semibold text-white/70 whitespace-nowrap">
-                    Playing from {server.short}
-                  </div>
-                </div>
-                <button
-                  onClick={() => setServerPanelOpen(false)}
-                  className="flex items-center justify-center w-6 h-6 rounded-full hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
-                  style={{ color: "#666" }}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-1.5 p-3">
-                {orderedServers.map((srv, i) => {
-                  const active = srv.key === currentServer;
-                  const status = health[srv.key] ?? "unknown";
-                  return (
-                    <motion.button
-                      key={srv.key}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.18, delay: i * 0.02, ease: [0.22, 1, 0.36, 1] }}
-                      onClick={() => {
-                        pick(srv.key);
-                        setServerPanelOpen(false);
-                      }}
-                      className="flex w-full min-h-[56px] flex-col items-start gap-1 rounded-xl px-3 py-2.5 text-left transition-all hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e8a020]/60"
-                      style={{
-                        background: active ? "rgba(232,160,32,0.12)" : "rgba(255,255,255,0.03)",
-                        border: active ? "0.75px solid rgba(232,160,32,0.4)" : "0.75px solid rgba(255,255,255,0.06)",
-                        opacity: status === "down" && !active ? 0.5 : 1,
-                      }}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span
-                          title={status === "ok" ? "Online" : status === "down" ? "Offline" : "Status unknown"}
-                          className={
-                            "shrink-0 h-1.5 w-1.5 rounded-full " +
-                            (status === "ok" ? "bg-emerald-400" : status === "down" ? "bg-red-400" : "bg-white/25")
-                          }
-                        />
-                        <span
-                          className="text-[12px] font-semibold truncate"
-                          style={{ color: active ? "#e8a020" : "rgba(255,255,255,0.8)" }}
-                        >
-                          {srv.short}
-                        </span>
+                    {active ? (
+                      <Check size={13} style={{ color: "#e8a020" }} />
+                    ) : (
+                      <span className="h-[13px] w-[13px]" />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold" style={{ color: active ? "#e8a020" : "rgba(255,255,255,0.85)" }}>
+                        {srv.short}
                       </span>
-                      <span className="flex flex-wrap items-center gap-1">
+                      <span className="flex flex-wrap gap-1 pt-0.5">
                         {status === "down" && (
-                          <span className="rounded-full border border-red-400/40 bg-red-400/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.08em] text-red-400">
-                            Failed
-                          </span>
+                          <span className="text-[10px] font-semibold uppercase text-red-400">Offline</span>
                         )}
                         {srv.badges.map((b) => (
-                          <span
-                            key={b}
-                            className="rounded-full border px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.08em]"
-                            style={{
-                              borderColor: active ? "rgba(232,160,32,0.4)" : "rgba(255,255,255,0.1)",
-                              color: active ? "#e8a020" : "rgba(255,255,255,0.45)",
-                            }}
-                          >
-                            {b}
-                          </span>
+                          <span key={b} className="text-[10px] font-medium" style={{ color: "#666" }}>{b}</span>
                         ))}
                       </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </div>
-          </motion.aside>
+                    </span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
     </div>
   );
 }
 
-// ── Episode empty state ───────────────────────────────────────────────────────
+// ── Season picker — rounded capsule dropdown, sits in the episode toolbar ────
 
-function EpisodeEmptyState() {
+function SeasonPicker({
+  totalSeasons,
+  currentSeason,
+  onChange,
+}: {
+  totalSeasons: number;
+  currentSeason: number;
+  onChange: (season: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <div
-      className="flex flex-col items-center justify-center gap-3 w-full rounded-2xl"
-      style={{
-        height: 220,
-        background: "#060606",
-        border: "0.75px solid rgba(255,255,255,0.04)",
-      }}
-    >
-      <Play size={32} strokeWidth={1} style={{ color: "#1e1e1e" }} />
-      <p className="text-[13px]" style={{ color: "#333" }}>
-        Select an episode to start watching
-      </p>
+    <div className="relative shrink-0">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold transition-all active:scale-[0.97]"
+        style={{
+          background: open ? "rgba(232,160,32,0.1)" : "rgba(255,255,255,0.05)",
+          color: open ? "#e8a020" : "rgba(255,255,255,0.85)",
+          border: open ? "0.75px solid rgba(232,160,32,0.3)" : "0.75px solid rgba(255,255,255,0.08)",
+        }}
+      >
+        Season {currentSeason}
+        <ChevronDown size={13} style={{ opacity: 0.6 }} />
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+              className="absolute left-0 top-[calc(100%+6px)] z-40 max-h-72 w-40 overflow-y-auto rounded-xl py-1.5"
+              style={{ background: "rgba(10,10,10,0.98)", border: "0.75px solid rgba(255,255,255,0.1)", boxShadow: "0 16px 48px rgba(0,0,0,0.6)" }}
+            >
+              {Array.from({ length: totalSeasons }, (_, i) => i + 1).map((s) => {
+                const active = s === currentSeason;
+                return (
+                  <button
+                    key={s}
+                    onClick={() => { onChange(s); setOpen(false); }}
+                    className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-white/[0.04]"
+                  >
+                    {active ? (
+                      <Check size={13} style={{ color: "#e8a020" }} />
+                    ) : (
+                      <span className="h-[13px] w-[13px]" />
+                    )}
+                    <span className="text-[13px] font-semibold" style={{ color: active ? "#e8a020" : "rgba(255,255,255,0.85)" }}>
+                      Season {s}
+                    </span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -503,11 +498,205 @@ function EpisodeEmptyState() {
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
     <h2
-      className="font-serif text-[22px] md:text-[24px] italic"
+      className="font-serif text-[22px] md:text-[24px]"
       style={{ color: "rgba(255,255,255,0.9)", letterSpacing: "-0.01em" }}
     >
       {children}
     </h2>
+  );
+}
+
+// ── Underline tab bar (sliding "ink" indicator, matches TopPillNav's layoutId pattern) ──
+
+function TabBar({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: Array<{ key: TabKey; label: string }>;
+  active: TabKey;
+  onChange: (k: TabKey) => void;
+}) {
+  return (
+    <div
+      className="flex items-center gap-1 overflow-x-auto"
+      style={{ borderBottom: "0.75px solid rgba(255,255,255,0.08)" }}
+    >
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          onClick={() => onChange(t.key)}
+          className="relative shrink-0 px-4 py-3 text-[13px] font-semibold transition-colors whitespace-nowrap"
+          style={{ color: active === t.key ? "#e8a020" : "rgba(255,255,255,0.45)" }}
+        >
+          {t.label}
+          {active === t.key && (
+            <motion.div
+              layoutId="detail-tab-ink"
+              className="absolute inset-x-0 -bottom-[0.75px] h-[2px] rounded-full"
+              style={{ background: "#e8a020" }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── Episode row (thumbnail + runtime/number badges, title, blurb, air date) ──
+
+function EpisodeRow({
+  ep,
+  watched,
+  active,
+  onPlay,
+  onToggleWatched,
+}: {
+  ep: TmdbEpisode;
+  watched: boolean;
+  active: boolean;
+  onPlay: () => void;
+  onToggleWatched: () => void;
+}) {
+  const stillUrl = ep.still_path ? `${BACKDROP_BASE}${ep.still_path}` : null;
+  const airDate = formatAirDate(ep.air_date);
+  return (
+    <button
+      onClick={onPlay}
+      className="group grid w-full gap-4 rounded-xl p-2 text-left transition-colors hover:bg-white/[0.03]"
+      style={{
+        gridTemplateColumns: "clamp(140px, 26vw, 220px) minmax(0,1fr)",
+        background: active ? "rgba(232,160,32,0.06)" : "transparent",
+      }}
+    >
+      <div
+        className="relative shrink-0 overflow-hidden rounded-lg"
+        style={{ aspectRatio: "16 / 9", background: "#0a0a0a" }}
+      >
+        {stillUrl ? (
+          <img src={stillUrl} alt={ep.name} className="h-full w-full object-cover" loading="lazy" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            <Film size={22} className="text-white/10" />
+          </div>
+        )}
+        <span
+          className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded px-1.5 py-[1px] text-[10px] font-bold"
+          style={{ background: "rgba(0,0,0,0.7)", color: watched ? "rgb(237,232,222)" : "#e8a020" }}
+        >
+          {watched && <Check size={9} strokeWidth={3} />}
+          E{ep.episode_number}
+        </span>
+        {ep.runtime ? (
+          <span
+            className="absolute bottom-1.5 left-1.5 rounded px-1.5 py-[1px] text-[10px] font-semibold"
+            style={{ background: "rgba(0,0,0,0.7)", color: "rgba(255,255,255,0.8)" }}
+          >
+            {formatRuntime(ep.runtime)}
+          </span>
+        ) : null}
+      </div>
+      <div className="min-w-0 flex flex-col gap-1 py-0.5">
+        <div className="flex items-center gap-2">
+          <p className="truncate text-[14px] font-semibold text-white/90">{ep.name}</p>
+          {active && (
+            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide" style={{ color: "#e8a020" }}>
+              Now Playing
+            </span>
+          )}
+        </div>
+        {ep.overview && (
+          <p
+            className="text-[12.5px] leading-[1.5]"
+            style={{
+              color: "rgba(255,255,255,0.4)",
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+          >
+            {ep.overview}
+          </p>
+        )}
+        <div className="mt-auto flex items-center gap-3 pt-1">
+          {airDate && (
+            <span className="text-[11px]" style={{ color: "#444" }}>{airDate}</span>
+          )}
+          {ep.vote_average > 0 && (
+            <span className="text-[11px] font-semibold" style={{ color: scoreColor(ep.vote_average) }}>
+              ★ {ep.vote_average.toFixed(1)}
+            </span>
+          )}
+        </div>
+      </div>
+      <span
+        role="button"
+        tabIndex={-1}
+        onClick={(e) => { e.stopPropagation(); onToggleWatched(); }}
+        className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100"
+        style={{
+          background: watched ? "rgb(74,222,128)" : "rgba(0,0,0,0.6)",
+          border: watched ? "none" : "0.75px solid rgba(255,255,255,0.18)",
+          color: watched ? "#000" : "#777",
+        }}
+        title={watched ? "Unmark watched" : "Mark as watched"}
+      >
+        <Check size={12} strokeWidth={3} />
+      </span>
+    </button>
+  );
+}
+
+// ── Poster tile (More like this / recommendations grid) ──────────────────────
+
+function PosterTile({
+  id,
+  mediaType,
+  title,
+  posterPath,
+  year,
+  rating,
+}: {
+  id: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string | null | undefined;
+  year?: string;
+  rating?: number;
+}) {
+  const navigate = useNavigate();
+  return (
+    <button
+      onClick={() => navigate(`/media/${mediaType}/${id}`)}
+      className="group flex flex-col gap-2 text-left"
+    >
+      <div
+        className="relative overflow-hidden rounded-lg transition-transform group-hover:scale-[1.02]"
+        style={{ aspectRatio: "2 / 3", background: "#0d0f14" }}
+      >
+        {posterPath ? (
+          <img src={`${POSTER_BASE}${posterPath}`} alt={title} className="h-full w-full object-cover" loading="lazy" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            <Film size={24} className="text-white/10" />
+          </div>
+        )}
+        {typeof rating === "number" && rating > 0 && (
+          <span
+            className="absolute bottom-1.5 right-1.5 rounded px-1.5 py-[1px] text-[10px] font-bold"
+            style={{ background: "rgba(0,0,0,0.75)", color: scoreColor(rating) }}
+          >
+            ★ {rating.toFixed(1)}
+          </span>
+        )}
+      </div>
+      <div>
+        <p className="truncate text-[12.5px] font-semibold text-white/85">{title}</p>
+        {year && <p className="text-[11px]" style={{ color: "#555" }}>{year}</p>}
+      </div>
+    </button>
   );
 }
 
@@ -516,6 +705,7 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [navScrolled, setNavScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setNavScrolled(window.scrollY > 12);
@@ -530,9 +720,23 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
   // Player state
   const [selectedSeason, setSelectedSeason] = useState(1);
-  const [selectedEpisode, setSelectedEpisode] = useState<number | null>(null);
-  const [moviePlayerOpen, setMoviePlayerOpen] = useState(false);
   const [selectedServer, setSelectedServer] = useState<ServerKey>(SERVERS[0].key);
+  const [serverPickedManually, setServerPickedManually] = useState(false);
+
+  // Tabs
+  const [activeTab, setActiveTab] = useState<TabKey>(mediaType === "tv" ? "episodes" : "similar");
+
+  // Per-season episode data (title/still/overview/air date/score) — fetched
+  // lazily, shared between the Episodes tab, Ratings heatmap and watch mode.
+  const [seasonEpisodes, setSeasonEpisodes] = useState<Record<number, TmdbEpisode[]>>({});
+  const [loadingSeasons, setLoadingSeasons] = useState<Set<number>>(new Set());
+  const [episodeSearch, setEpisodeSearch] = useState("");
+  const [episodeSortDesc, setEpisodeSortDesc] = useState(false);
+
+  // Watch mode — ?w=1&s=&e= drives a full-width player layout, same page/route
+  const watchMode = searchParams.get("w") === "1";
+  const watchSeason = Number(searchParams.get("s")) || 1;
+  const watchEpisode = Number(searchParams.get("e")) || 1;
 
   // Person modal
 
@@ -685,17 +889,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     });
   }, [id, persistWatchedEps]);
 
-  const markPreviousWatched = useCallback((season: number, upToEp: number) => {
-    if (!id || upToEp <= 1) return;
-    setWatchedEps((prev) => {
-      const key = String(season);
-      const episodes = Array.from({ length: upToEp - 1 }, (_, i) => i + 1);
-      const next = { ...prev, [key]: episodes };
-      persistWatchedEps(next);
-      return next;
-    });
-  }, [id, persistWatchedEps]);
-
   const markAllSeasonWatched = useCallback((season: number, totalEps: number) => {
     if (!id) return;
     setWatchedEps((prev) => {
@@ -723,8 +916,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     setData(null);
     setEnriched(null);
     setSelectedSeason(1);
-    setSelectedEpisode(null);
-    setMoviePlayerOpen(false);
 
     const lib = loadLibrary();
     setIsWatched(lib.watched.some((w) => w.id === Number(id) && w.mediaType === mediaType));
@@ -773,7 +964,51 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
         setError("Could not load details. Please try again.");
         setLoading(false);
       });
+
+    setActiveTab(mediaType === "tv" ? "episodes" : "similar");
+    setSeasonEpisodes({});
+    setEpisodeSearch("");
+    setServerPickedManually(false);
   }, [id, mediaType]);
+
+  // Fetch a season's full episode list (title/still/overview/date/score) —
+  // TMDB's base /tv/{id} call only gives per-season episode COUNTS, not the
+  // episodes themselves, so this is a separate lazy call per season.
+  const fetchSeason = useCallback((season: number) => {
+    if (!id || mediaType !== "tv") return;
+    setLoadingSeasons((prev) => {
+      if (prev.has(season)) return prev;
+      const next = new Set(prev);
+      next.add(season);
+      tmdbFetch<{ episodes: TmdbEpisode[] }>(`/tv/${id}/season/${season}`)
+        .then((res) => {
+          setSeasonEpisodes((p) => ({ ...p, [season]: res.episodes || [] }));
+        })
+        .catch(() => {})
+        .finally(() => {
+          setLoadingSeasons((p) => { const n = new Set(p); n.delete(season); return n; });
+        });
+      return next;
+    });
+  }, [id, mediaType]);
+
+  useEffect(() => {
+    if (mediaType !== "tv" || !data) return;
+    if (!seasonEpisodes[selectedSeason] && !loadingSeasons.has(selectedSeason)) fetchSeason(selectedSeason);
+  }, [mediaType, data, selectedSeason, seasonEpisodes, loadingSeasons, fetchSeason]);
+
+  useEffect(() => {
+    if (mediaType !== "tv" || !data || activeTab !== "ratings") return;
+    const totalSeasons = data.number_of_seasons ?? 1;
+    for (let s = 1; s <= totalSeasons; s++) {
+      if (!seasonEpisodes[s] && !loadingSeasons.has(s)) fetchSeason(s);
+    }
+  }, [mediaType, data, activeTab, seasonEpisodes, loadingSeasons, fetchSeason]);
+
+  useEffect(() => {
+    if (mediaType !== "tv" || !data || !watchMode) return;
+    if (!seasonEpisodes[watchSeason] && !loadingSeasons.has(watchSeason)) fetchSeason(watchSeason);
+  }, [mediaType, data, watchMode, watchSeason, seasonEpisodes, loadingSeasons, fetchSeason]);
 
   // ── Derived values ──────────────────────────────────────────────────────────
 
@@ -805,19 +1040,109 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     60
   );
 
+  // Watch mode is query-param driven (?w=1&s=&e=) so Play/episode clicks are
+  // shareable URLs, matching Vivarium's pattern, instead of local-only state.
+  const playEpisode = useCallback((season: number, episode: number) => {
+    setSelectedSeason(season);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("w", "1");
+      next.set("s", String(season));
+      next.set("e", String(episode));
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const exitWatchMode = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("w"); next.delete("s"); next.delete("e");
+      return next;
+    });
+  }, [setSearchParams]);
+
   const handleWatchNow = () => {
     if (mediaType === "movie") {
-      setMoviePlayerOpen(true);
-      setTimeout(() => {
-        document.getElementById("movie-player")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 50);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("w", "1");
+        return next;
+      });
     } else {
-      setSelectedEpisode(1);
-      setTimeout(() => {
-        document.getElementById("ep-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 50);
+      playEpisode(selectedSeason, 1);
     }
   };
+
+  const tabs: Array<{ key: TabKey; label: string }> = mediaType === "tv"
+    ? [
+        { key: "episodes", label: "Episodes" },
+        { key: "similar", label: "More like this" },
+        { key: "cast", label: "Cast" },
+        { key: "trailers", label: "Trailers" },
+        { key: "ratings", label: "Ratings" },
+        { key: "details", label: "Details" },
+      ]
+    : [
+        { key: "similar", label: "More like this" },
+        { key: "cast", label: "Cast" },
+        { key: "trailers", label: "Trailers" },
+        { key: "details", label: "Details" },
+      ];
+
+  const similarItems = enriched?.recommendations ?? [];
+  const trailers = (enriched?.videos ?? []).filter((v) => v.site === "YouTube");
+
+  const currentSeasonEpisodes = seasonEpisodes[selectedSeason] || [];
+  const filteredEpisodes = useMemo(() => {
+    let list = currentSeasonEpisodes;
+    if (episodeSearch.trim()) {
+      const q = episodeSearch.trim().toLowerCase();
+      list = list.filter((e) => e.name.toLowerCase().includes(q) || e.overview.toLowerCase().includes(q));
+    }
+    return [...list].sort((a, b) =>
+      episodeSortDesc ? b.episode_number - a.episode_number : a.episode_number - b.episode_number
+    );
+  }, [currentSeasonEpisodes, episodeSearch, episodeSortDesc]);
+
+  const playRandomEpisode = () => {
+    const list = currentSeasonEpisodes.length
+      ? currentSeasonEpisodes
+      : Array.from({ length: episodesThisSeason }, (_, i) => ({ episode_number: i + 1 } as TmdbEpisode));
+    const pick = list[Math.floor(Math.random() * list.length)];
+    if (pick) playEpisode(selectedSeason, pick.episode_number);
+  };
+
+  type RatingStat = { score: number; season: number; ep: number; title: string };
+  const ratingsData = useMemo(() => {
+    if (mediaType !== "tv") return null;
+    const seasons = Object.keys(seasonEpisodes).map(Number).sort((a, b) => a - b);
+    if (!seasons.length) return null;
+    let best: RatingStat | null = null;
+    let worst: RatingStat | null = null;
+    let bestSeason: { season: number; avg: number } | null = null;
+    let total = 0, count = 0;
+    const maxEpisodes = Math.max(...seasons.map((s) => seasonEpisodes[s].length));
+    seasons.forEach((s) => {
+      const eps = seasonEpisodes[s].filter((e) => e.vote_average > 0);
+      if (!eps.length) return;
+      const avg = eps.reduce((sum, e) => sum + e.vote_average, 0) / eps.length;
+      if (!bestSeason || avg > bestSeason.avg) bestSeason = { season: s, avg };
+      eps.forEach((e) => {
+        total += e.vote_average; count++;
+        if (!best || e.vote_average > best.score) best = { score: e.vote_average, season: s, ep: e.episode_number, title: e.name };
+        if (!worst || e.vote_average < worst.score) worst = { score: e.vote_average, season: s, ep: e.episode_number, title: e.name };
+      });
+    });
+    if (!count) return null;
+    const allScores = seasons.flatMap((s) => seasonEpisodes[s].filter((e) => e.vote_average > 0).map((e) => e.vote_average));
+    return {
+      seasons, maxEpisodes, best, worst, bestSeason,
+      average: total / count,
+      min: Math.min(...allScores),
+      max: Math.max(...allScores),
+      totalEpisodes: count,
+    };
+  }, [mediaType, seasonEpisodes]);
 
   // Meta tokens for the one-line strip
   const metaTokens: string[] = [];
@@ -833,7 +1158,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
   return (
     <div className="min-h-screen text-[#f0f0f0] font-ui" style={{ background: "#000" }}>
-
       {/* ── Nav — mirrors inline TopPillNav in App.tsx for visual consistency ── */}
       <header
         className="sticky top-0 z-[60] w-full bg-[#080604] hidden md:block"
@@ -943,7 +1267,203 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
         </div>
       )}
 
-      {data && !loading && (
+      {data && !loading && watchMode && (
+        <div className="px-6 md:px-12 lg:px-16 py-6">
+          <button
+            onClick={exitWatchMode}
+            className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/50 transition-colors hover:text-white/80"
+          >
+            <ArrowLeft size={15} />
+            Back to {title}
+          </button>
+
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0">
+              <InlinePlayer
+                mediaType={mediaType}
+                tmdbId={id!}
+                season={mediaType === "tv" ? watchSeason : undefined}
+                episode={mediaType === "tv" ? watchEpisode : undefined}
+                imdbId={enriched?.imdbId ?? null}
+                currentServer={selectedServer}
+                onServerChange={setSelectedServer}
+                userPicked={serverPickedManually}
+              />
+
+              <div className="mt-5">
+                <h1 className="font-display text-[26px] text-white">
+                  {title}
+                  {mediaType === "tv" && (
+                    <span className="ml-2 text-[16px] font-normal" style={{ color: "#888" }}>
+                      S{watchSeason} E{watchEpisode}
+                      {(seasonEpisodes[watchSeason] || []).find((e) => e.episode_number === watchEpisode)?.name
+                        ? ` · ${(seasonEpisodes[watchSeason] || []).find((e) => e.episode_number === watchEpisode)!.name}`
+                        : ""}
+                    </span>
+                  )}
+                </h1>
+
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={toggleWatchlist}
+                    className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition-all active:scale-[0.97]"
+                    style={
+                      isInWatchlist
+                        ? { background: "rgba(232,160,32,0.1)", color: "#e8a020", border: "0.75px solid rgba(232,160,32,0.3)" }
+                        : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.5)", border: "0.75px solid rgba(255,255,255,0.08)" }
+                    }
+                  >
+                    {isInWatchlist ? <BookmarkCheck size={13} /> : <Plus size={13} />}
+                    {isInWatchlist ? "Saved" : "Save"}
+                  </button>
+                  <ServerPicker
+                    currentServer={selectedServer}
+                    onChange={(key) => { setServerPickedManually(true); setSelectedServer(key); }}
+                  />
+                  <button
+                    onClick={toggleWatched}
+                    className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition-all active:scale-[0.97]"
+                    style={
+                      isWatched
+                        ? { background: "rgba(74,222,128,0.08)", color: "rgb(74,222,128)", border: "0.75px solid rgba(74,222,128,0.28)" }
+                        : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.5)", border: "0.75px solid rgba(255,255,255,0.08)" }
+                    }
+                  >
+                    <Eye size={13} fill={isWatched ? "currentColor" : "none"} strokeWidth={isWatched ? 0 : 1.5} />
+                    {isWatched ? "Watched" : "Mark as watched"}
+                  </button>
+                  {mediaType === "tv" && (
+                    <button
+                      onClick={() => toggleEpWatched(watchSeason, watchEpisode)}
+                      className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition-all active:scale-[0.97]"
+                      style={
+                        (watchedEps[String(watchSeason)] ?? []).includes(watchEpisode)
+                          ? { background: "rgba(74,222,128,0.08)", color: "rgb(74,222,128)", border: "0.75px solid rgba(74,222,128,0.28)" }
+                          : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.5)", border: "0.75px solid rgba(255,255,255,0.08)" }
+                      }
+                    >
+                      <Check size={13} />
+                      {(watchedEps[String(watchSeason)] ?? []).includes(watchEpisode) ? "Episode watched" : "Mark episode watched"}
+                    </button>
+                  )}
+                  <div
+                    className="inline-flex items-center rounded-lg px-3 py-1.5"
+                    style={{ background: "rgba(255,255,255,0.04)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                  >
+                    <StarRatingPicker value={userRating} onChange={handleRatingChange} />
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {formatAirDate(releaseDate) && (
+                    <span className="text-[12px]" style={{ color: "#555" }}>{formatAirDate(releaseDate)}</span>
+                  )}
+                  {rating !== null && rating > 0 && (
+                    <span className="font-mono text-[11px]" style={{ color: "#e8a020" }}>★ {rating} TMDB</span>
+                  )}
+                  {enriched?.imdbRating && (
+                    <span className="font-mono text-[11px]" style={{ color: "#e8a020" }}>IMDb {enriched.imdbRating.toFixed(1)}</span>
+                  )}
+                  {enriched?.rottenTomatoes && (
+                    <span className="text-[11px]" style={{ color: "rgba(255,80,50,0.9)" }}>🍅 {enriched.rottenTomatoes}</span>
+                  )}
+                </div>
+
+                {(enriched?.richPlot || data.overview) && (
+                  <p className="mt-4 max-w-2xl text-[13.5px] leading-[1.7]" style={{ color: "rgba(255,255,255,0.55)" }}>
+                    {enriched?.richPlot || data.overview}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Sidebar — Episodes (tv) then More Like This, continuous scroll */}
+            <div className="flex flex-col gap-6">
+              {mediaType === "tv" && (
+                <div>
+                  <div className="mb-3 flex items-center gap-2">
+                    <SeasonPicker
+                      totalSeasons={totalSeasons}
+                      currentSeason={selectedSeason}
+                      onChange={setSelectedSeason}
+                    />
+                    <button onClick={playRandomEpisode} title="Random episode" className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "rgba(255,255,255,0.04)", color: "#888" }}>
+                      <Shuffle size={13} />
+                    </button>
+                    <span className="text-[11px]" style={{ color: "#555" }}>
+                      {watchEpisode}/{currentSeasonEpisodes.length || episodesThisSeason}
+                    </span>
+                    <div className="ml-auto flex items-center gap-1">
+                      <button
+                        onClick={() => watchEpisode > 1 && playEpisode(watchSeason, watchEpisode - 1)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg"
+                        style={{ background: "rgba(255,255,255,0.04)", color: "#888" }}
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <button
+                        onClick={() => playEpisode(watchSeason, watchEpisode + 1)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg"
+                        style={{ background: "rgba(255,255,255,0.04)", color: "#888" }}
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    className="mb-3 flex items-center gap-2 rounded-lg px-2.5 py-1.5"
+                    style={{ background: "rgba(255,255,255,0.03)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                  >
+                    <Search size={12} style={{ color: "#555" }} />
+                    <input
+                      value={episodeSearch}
+                      onChange={(e) => setEpisodeSearch(e.target.value)}
+                      placeholder="Search episodes"
+                      className="min-w-0 flex-1 bg-transparent text-[12px] text-white/80 outline-none placeholder:text-[#444]"
+                    />
+                    <button onClick={() => setEpisodeSortDesc((v) => !v)} title="Toggle sort order" style={{ color: "#555" }}>
+                      <ArrowUpDown size={12} />
+                    </button>
+                  </div>
+
+                  <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto pr-1">
+                    {filteredEpisodes.map((ep) => (
+                      <EpisodeRow
+                        key={ep.id ?? ep.episode_number}
+                        ep={ep}
+                        watched={(watchedEps[String(watchSeason)] ?? []).includes(ep.episode_number)}
+                        active={ep.episode_number === watchEpisode}
+                        onPlay={() => playEpisode(watchSeason, ep.episode_number)}
+                        onToggleWatched={() => toggleEpWatched(watchSeason, ep.episode_number)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {similarItems.length > 0 && (
+                <div>
+                  <p className="mb-3 text-[13px] font-semibold text-white/70">More Like This</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {similarItems.slice(0, 9).map((it) => (
+                      <PosterTile
+                        key={it.id}
+                        id={it.id}
+                        mediaType={it.media_type === "movie" || it.media_type === "tv" ? it.media_type : mediaType}
+                        title={it.title || it.name || "Untitled"}
+                        posterPath={it.poster_path}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {data && !loading && !watchMode && (
         <>
           {/* ── Hero ── */}
           <div className="relative overflow-hidden" style={{ height: "clamp(360px, 68vh, 720px)" }}>
@@ -1032,7 +1552,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
                 {/* Title */}
                 <h1
-                  className="font-display italic text-[52px] md:text-[72px] lg:text-[84px] leading-[0.88] text-white"
+                  className="font-display text-[52px] md:text-[72px] lg:text-[84px] leading-[0.88] text-white"
                   style={{ letterSpacing: "-0.015em", textShadow: "0 4px 32px rgba(0,0,0,0.8)" }}
                 >
                   {title}
@@ -1041,7 +1561,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                 {/* Tagline — Instrument Serif italic */}
                 {enriched?.tagline && (
                   <p
-                    className="font-serif text-[14px] italic"
+                    className="font-serif text-[14px]"
                     style={{ color: "rgba(232,160,32,0.65)", maxWidth: 560 }}
                   >
                     "{enriched.tagline}"
@@ -1249,219 +1769,313 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
             style={{ height: "0.75px", background: "rgba(255,255,255,0.055)" }}
           />
 
-          {/* ── Movie inline player ── */}
-          {mediaType === "movie" && moviePlayerOpen && (
-            <div
-              id="movie-player"
-              className="px-6 md:px-12 lg:px-16 pb-10"
-              style={{ scrollMarginTop: 80 }}
-            >
-              <InlinePlayer
-                mediaType="movie"
-                tmdbId={id!}
-                title={title}
-                imdbId={enriched?.imdbId ?? null}
-                currentServer={selectedServer}
-                onServerChange={setSelectedServer}
-                onClose={() => setMoviePlayerOpen(false)}
-              />
-            </div>
-          )}
+          {/* ── Tabs ── */}
+          <div className="px-6 md:px-12 lg:px-16 pb-20" id="ep-section" style={{ scrollMarginTop: 80 }}>
+            <TabBar tabs={tabs} active={activeTab} onChange={setActiveTab} />
 
-          {/* ── TV Episodes ── */}
-          {mediaType === "tv" && (
-            <div
-              id="ep-section"
-              className="px-6 md:px-12 lg:px-16 pb-10"
-              style={{ scrollMarginTop: 80 }}
-            >
-              {/* Season selector */}
-              {totalSeasons > 1 && (
-                <div className="flex flex-wrap gap-2 mb-8">
-                  {Array.from({ length: totalSeasons }, (_, i) => i + 1).map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => { setSelectedSeason(s); setSelectedEpisode(null); }}
-                      className="rounded-lg px-4 py-[9px] text-[12px] font-semibold transition-all active:scale-[0.97]"
-                      style={
-                        selectedSeason === s
-                          ? { background: "#e8a020", color: "#000" }
-                          : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.45)", border: "0.75px solid rgba(255,255,255,0.08)" }
-                      }
-                    >
-                      Season {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Section label + watched count + batch buttons */}
-              <div className="flex items-center flex-wrap gap-x-5 gap-y-3 mb-6">
-                <SectionHeading>
-                  {totalSeasons > 1 ? `Season ${selectedSeason}` : "Episodes"}
-                </SectionHeading>
-                {(() => {
-                  const watchedCount = (watchedEps[String(selectedSeason)] ?? []).length;
-                  return watchedCount > 0 ? (
-                    <span className="text-[12px] font-semibold" style={{ color: "rgba(74,222,128,0.8)" }}>
-                      {watchedCount}/{episodesThisSeason} watched
-                    </span>
-                  ) : null;
-                })()}
-                {selectedEpisode && (
-                  <span className="text-[12px]" style={{ color: "#444" }}>
-                    · Ep {selectedEpisode} playing
-                  </span>
-                )}
-                <div className="flex items-center gap-2 ml-auto">
-                  {selectedEpisode && selectedEpisode > 1 && (
-                    <button
-                      onClick={() => markPreviousWatched(selectedSeason, selectedEpisode)}
-                      className="rounded-md px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95"
-                      style={{ background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.85)", border: "0.75px solid rgba(74,222,128,0.2)" }}
-                      title={`Mark episodes 1–${selectedEpisode - 1} as watched`}
-                    >
-                      Mark Previous
-                    </button>
-                  )}
-                  <button
-                    onClick={() => markAllSeasonWatched(selectedSeason, episodesThisSeason)}
-                    className="rounded-md px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95"
-                    style={{ background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.85)", border: "0.75px solid rgba(74,222,128,0.2)" }}
-                    title="Mark all episodes this season as watched"
-                  >
-                    Mark All
-                  </button>
-                  {(watchedEps[String(selectedSeason)] ?? []).length > 0 && (
-                    <button
-                      onClick={() => resetSeasonWatched(selectedSeason)}
-                      className="rounded-md px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95"
-                      style={{ background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.3)", border: "0.75px solid rgba(255,255,255,0.08)" }}
-                      title="Clear all watched marks this season"
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Episode chips */}
-              <div className="flex flex-wrap gap-2.5 mb-8">
-                {Array.from({ length: episodesThisSeason }, (_, i) => i + 1).map((ep) => {
-                  const active = selectedEpisode === ep;
-                  const watched = (watchedEps[String(selectedSeason)] ?? []).includes(ep);
-                  return (
-                    <div key={ep} className="relative group">
-                      <button
-                        onClick={() => setSelectedEpisode(ep)}
-                        className="flex items-center justify-center rounded-lg text-[14px] font-semibold transition-all active:scale-95"
-                        style={{
-                          width: 56,
-                          height: 56,
-                          background: watched
-                            ? "rgba(74,222,128,0.07)"
-                            : active ? "rgba(232,160,32,0.11)" : "rgba(255,255,255,0.03)",
-                          border: watched
-                            ? "0.75px solid rgba(74,222,128,0.3)"
-                            : active
-                              ? "1px solid rgba(232,160,32,0.5)"
-                              : "0.75px solid rgba(255,255,255,0.07)",
-                          color: watched ? "rgb(74,222,128)" : active ? "#e8a020" : "#555",
-                        }}
-                      >
-                        {watched ? <Check size={15} strokeWidth={2.5} /> : ep}
-                      </button>
-                      {watched && (
-                        <span
-                          className="absolute -bottom-4 left-0 right-0 text-center text-[9px] font-semibold"
-                          style={{ color: "rgba(74,222,128,0.5)" }}
-                        >
-                          {ep}
-                        </span>
-                      )}
-                      <button
-                        onClick={(e) => { e.stopPropagation(); toggleEpWatched(selectedSeason, ep); }}
-                        className="absolute -top-1.5 -right-1.5 flex items-center justify-center w-5 h-5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
-                        style={{
-                          background: watched ? "rgb(74,222,128)" : "#1a1a1a",
-                          border: watched ? "none" : "0.75px solid rgba(255,255,255,0.18)",
-                          color: watched ? "#000" : "#555",
-                        }}
-                        title={watched ? "Unmark watched" : "Mark as watched"}
-                      >
-                        <Check size={10} strokeWidth={3} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {selectedEpisode ? (
-                <InlinePlayer
-                  mediaType="tv"
-                  tmdbId={id!}
-                  season={selectedSeason}
-                  episode={selectedEpisode}
-                  title={`${title} · S${selectedSeason} E${selectedEpisode}`}
-                  imdbId={enriched?.imdbId ?? null}
-                  currentServer={selectedServer}
-                  onServerChange={setSelectedServer}
-                  onClose={() => setSelectedEpisode(null)}
-                />
-              ) : (
-                <EpisodeEmptyState />
-              )}
-            </div>
-          )}
-
-          {/* ── Cast & Crew ── */}
-          {(director || creators.length > 0 || topCast.length > 0) && (
-            <div className="px-6 md:px-12 lg:px-16 pb-20">
-              <div
-                className="mx-0 mb-8"
-                style={{ height: "0.75px", background: "rgba(255,255,255,0.055)" }}
-              />
-
-              <div className="mb-7">
-                <SectionHeading>Cast & Crew</SectionHeading>
-              </div>
-
-              <div
-                className="flex gap-6 overflow-x-auto pb-3"
-                style={{ scrollbarWidth: "none" }}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="pt-8"
               >
-                {director && (
-                  <CastCard
-                    name={director}
-                    role="Director"
-                    profilePath={directorProfilePath}
-                    isCredit
-                    onPersonClick={directorId ? () => navigate('/person/' + directorId) : undefined}
-                  />
-                )}
-                {creators.map((c) => (
-                  <CastCard key={c} name={c} role="Creator" profilePath={null} isCredit />
-                ))}
+              {/* Episodes (TV only) */}
+              {activeTab === "episodes" && mediaType === "tv" && (
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-6">
+                    {totalSeasons > 1 && (
+                      <SeasonPicker
+                        totalSeasons={totalSeasons}
+                        currentSeason={selectedSeason}
+                        onChange={setSelectedSeason}
+                      />
+                    )}
+                    <div
+                      className="flex min-w-[180px] flex-1 items-center gap-2 rounded-full px-4 py-2"
+                      style={{ background: "rgba(255,255,255,0.05)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                    >
+                      <Search size={13} style={{ color: "#555" }} />
+                      <input
+                        value={episodeSearch}
+                        onChange={(e) => setEpisodeSearch(e.target.value)}
+                        placeholder="Search episodes"
+                        className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white/80 outline-none placeholder:text-[#444]"
+                      />
+                    </div>
+                    <button
+                      onClick={() => setEpisodeSortDesc((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold"
+                      style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.85)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                    >
+                      <ArrowUpDown size={12} />
+                      {episodeSortDesc ? "Newest" : "Oldest"}
+                    </button>
+                    <button
+                      onClick={() => markAllSeasonWatched(selectedSeason, episodesThisSeason)}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold"
+                      style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.85)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                      title="Mark all episodes this season as watched"
+                    >
+                      <Check size={12} />
+                      Mark as watched
+                    </button>
+                    <button
+                      onClick={playRandomEpisode}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold"
+                      style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.85)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                      title="Play a random episode from this season"
+                    >
+                      <Shuffle size={12} />
+                      Random episode
+                    </button>
+                    {(watchedEps[String(selectedSeason)] ?? []).length > 0 && (
+                      <button
+                        onClick={() => resetSeasonWatched(selectedSeason)}
+                        className="rounded-full px-4 py-2 text-[12.5px] font-semibold"
+                        style={{ background: "rgba(255,255,255,0.03)", color: "rgba(255,255,255,0.3)", border: "0.75px solid rgba(255,255,255,0.08)" }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
 
-                {(director || creators.length > 0) && topCast.length > 0 && (
-                  <div
-                    className="shrink-0 self-center"
-                    style={{ width: 1, height: 56, background: "rgba(255,255,255,0.06)", margin: "0 6px" }}
-                  />
-                )}
+                  {loadingSeasons.has(selectedSeason) && !currentSeasonEpisodes.length ? (
+                    <div className="flex items-center justify-center py-16">
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/10 border-t-[#e8a020]" />
+                    </div>
+                  ) : filteredEpisodes.length ? (
+                    <div className="flex flex-col gap-1">
+                      {filteredEpisodes.map((ep) => (
+                        <EpisodeRow
+                          key={ep.id ?? ep.episode_number}
+                          ep={ep}
+                          watched={(watchedEps[String(selectedSeason)] ?? []).includes(ep.episode_number)}
+                          active={selectedSeason === watchSeason && ep.episode_number === watchEpisode && watchMode}
+                          onPlay={() => playEpisode(selectedSeason, ep.episode_number)}
+                          onToggleWatched={() => toggleEpWatched(selectedSeason, ep.episode_number)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="py-10 text-center text-[13px]" style={{ color: "#444" }}>
+                      {episodeSearch ? "No episodes match your search." : "No episode data available."}
+                    </p>
+                  )}
+                </div>
+              )}
 
-                {topCast.map((m) => (
-                  <CastCard
-                    key={m.id}
-                    name={m.name}
-                    role={m.character || ""}
-                    profilePath={m.profile_path}
-                    onPersonClick={() => navigate('/person/' + m.id)}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
+              {/* More like this */}
+              {activeTab === "similar" && (
+                similarItems.length ? (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-x-4 gap-y-6">
+                    {similarItems.map((it) => (
+                      <PosterTile
+                        key={it.id}
+                        id={it.id}
+                        mediaType={it.media_type === "movie" || it.media_type === "tv" ? it.media_type : mediaType}
+                        title={it.title || it.name || "Untitled"}
+                        posterPath={it.poster_path}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-10 text-center text-[13px]" style={{ color: "#444" }}>No similar titles found.</p>
+                )
+              )}
+
+              {/* Cast */}
+              {activeTab === "cast" && (
+                (director || creators.length > 0 || topCast.length > 0) ? (
+                  <div className="flex flex-wrap gap-6">
+                    {director && (
+                      <CastCard
+                        name={director}
+                        role="Director"
+                        profilePath={directorProfilePath}
+                        isCredit
+                        onPersonClick={directorId ? () => navigate('/person/' + directorId) : undefined}
+                      />
+                    )}
+                    {creators.map((c) => (
+                      <CastCard key={c} name={c} role="Creator" profilePath={null} isCredit />
+                    ))}
+                    {topCast.map((m) => (
+                      <CastCard
+                        key={m.id}
+                        name={m.name}
+                        role={m.character || ""}
+                        profilePath={m.profile_path}
+                        onPersonClick={() => navigate('/person/' + m.id)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-10 text-center text-[13px]" style={{ color: "#444" }}>No cast info available.</p>
+                )
+              )}
+
+              {/* Trailers */}
+              {activeTab === "trailers" && (
+                trailers.length ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {trailers.map((v) => (
+                      <button
+                        key={v.id}
+                        onClick={() => window.open(`https://www.youtube.com/watch?v=${v.key}`, "_blank", "noopener,noreferrer")}
+                        className="group flex flex-col gap-2 text-left"
+                      >
+                        <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: "16 / 9", background: "#0a0a0a" }}>
+                          <img
+                            src={`https://img.youtube.com/vi/${v.key}/hqdefault.jpg`}
+                            alt={v.name}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.25)" }}>
+                            <PlayCircle size={40} style={{ color: "rgba(255,255,255,0.85)" }} />
+                          </div>
+                        </div>
+                        <p className="truncate text-[12.5px] font-semibold text-white/80">{v.name}</p>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-10 text-center text-[13px]" style={{ color: "#444" }}>No trailers available.</p>
+                )
+              )}
+
+              {/* Ratings heatmap (TV only) */}
+              {activeTab === "ratings" && mediaType === "tv" && (
+                ratingsData ? (
+                  <div className="flex flex-col gap-8 lg:flex-row">
+                    <div className="flex-1 overflow-x-auto">
+                      <div
+                        className="grid gap-1"
+                        style={{ gridTemplateColumns: `40px repeat(${ratingsData.seasons.length}, minmax(36px, 1fr))` }}
+                      >
+                        <div />
+                        {ratingsData.seasons.map((s) => (
+                          <div key={s} className="pb-2 text-center text-[11px] font-semibold" style={{ color: "#666" }}>S{s}</div>
+                        ))}
+                        {Array.from({ length: ratingsData.maxEpisodes }, (_, row) => row + 1).map((epNum) => (
+                          <React.Fragment key={epNum}>
+                            <div className="flex items-center text-[10px] font-semibold" style={{ color: "#555" }}>E{epNum}</div>
+                            {ratingsData.seasons.map((s) => {
+                              const ep = (seasonEpisodes[s] || []).find((e) => e.episode_number === epNum);
+                              return (
+                                <div
+                                  key={s}
+                                  title={ep ? `${ep.name} — ${ep.vote_average.toFixed(1)}` : undefined}
+                                  className="flex aspect-square items-center justify-center rounded text-[10px] font-bold"
+                                  style={{
+                                    background: ep && ep.vote_average > 0 ? scoreColor(ep.vote_average) : "rgba(255,255,255,0.03)",
+                                    color: ep && ep.vote_average > 0 ? "#000" : "transparent",
+                                  }}
+                                >
+                                  {ep && ep.vote_average > 0 ? ep.vote_average.toFixed(1) : ""}
+                                </div>
+                              );
+                            })}
+                          </React.Fragment>
+                        ))}
+                      </div>
+                      <div className="mt-6 flex items-center gap-3">
+                        <span className="text-[11px]" style={{ color: "#555" }}>{ratingsData.min.toFixed(1)}</span>
+                        <div className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(to right, rgba(248,81,73,0.75), rgba(232,160,32,0.75), rgba(74,222,128,0.75))" }} />
+                        <span className="text-[11px]" style={{ color: "#555" }}>{ratingsData.max.toFixed(1)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex w-full flex-col lg:w-64 lg:shrink-0">
+                      {[
+                        ratingsData.best && {
+                          label: "Best episode",
+                          value: ratingsData.best.score.toFixed(1),
+                          color: "rgb(74,222,128)",
+                          detail: `S${ratingsData.best.season}:E${ratingsData.best.ep} ${ratingsData.best.title}`,
+                        },
+                        ratingsData.worst && {
+                          label: "Worst episode",
+                          value: ratingsData.worst.score.toFixed(1),
+                          color: "rgba(248,81,73,0.85)",
+                          detail: `S${ratingsData.worst.season}:E${ratingsData.worst.ep} ${ratingsData.worst.title}`,
+                        },
+                        ratingsData.bestSeason && {
+                          label: "Best season",
+                          value: ratingsData.bestSeason.avg.toFixed(1),
+                          color: "#e8a020",
+                          detail: `Season ${ratingsData.bestSeason.season}`,
+                        },
+                        {
+                          label: "Show average",
+                          value: ratingsData.average.toFixed(1),
+                          color: "rgba(237,232,222,0.9)",
+                          detail: `${ratingsData.totalEpisodes} episodes`,
+                        },
+                      ].filter((row): row is { label: string; value: string; color: string; detail: string } => Boolean(row))
+                        .map((row, i) => (
+                          <div
+                            key={row.label}
+                            className="flex items-baseline gap-4 py-4"
+                            style={i > 0 ? { borderTop: "0.75px solid rgba(255,255,255,0.06)" } : undefined}
+                          >
+                            <p className="font-serif text-[34px] leading-none" style={{ color: row.color }}>{row.value}</p>
+                            <div className="min-w-0">
+                              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: "rgba(232,160,32,0.5)" }}>{row.label}</p>
+                              <p className="truncate text-[12px]" style={{ color: "#888" }}>{row.detail}</p>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center py-16">
+                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/10 border-t-[#e8a020]" />
+                  </div>
+                )
+              )}
+
+              {/* Details */}
+              {activeTab === "details" && (
+                <div className="max-w-2xl">
+                  {enriched?.tagline && (
+                    <p className="font-serif text-[16px] mb-3" style={{ color: "rgba(232,160,32,0.7)" }}>"{enriched.tagline}"</p>
+                  )}
+                  {(enriched?.richPlot || data.overview) && (
+                    <p className="text-[14px] leading-[1.75] mb-8" style={{ color: "rgba(255,255,255,0.6)" }}>
+                      {enriched?.richPlot || data.overview}
+                    </p>
+                  )}
+                  <div>
+                    {[
+                      ["Type", mediaType === "tv" ? "Series" : "Movie"],
+                      ["First aired", formatAirDate(releaseDate) || "—"],
+                      mediaType === "tv" && data.number_of_episodes
+                        ? ["Episodes", `${data.number_of_episodes} in ${data.number_of_seasons} season${data.number_of_seasons !== 1 ? "s" : ""}`]
+                        : null,
+                      ["Status", data.status || "—"],
+                      enriched?.networks?.length ? ["Network", enriched.networks.join(", ")] : null,
+                      data.genres.length ? ["Genres", data.genres.map((g) => g.name).join(", ")] : null,
+                      rating ? ["Rating", `${rating} from ${data.vote_count.toLocaleString()} votes`] : null,
+                    ].filter((row): row is [string, string] => row !== null).map(([label, value], i) => (
+                      <div
+                        key={label}
+                        className="grid grid-cols-[140px_1fr] gap-x-6 py-3"
+                        style={i > 0 ? { borderTop: "0.75px solid rgba(255,255,255,0.055)" } : undefined}
+                      >
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: "rgba(232,160,32,0.55)" }}>{label}</p>
+                        <p className="text-[13.5px]" style={{ color: "rgba(255,255,255,0.82)" }}>{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </>
       )}
 

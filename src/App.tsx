@@ -56,6 +56,7 @@ import { MobileHome } from "./components/mobile/MobileHome";
 import type { MobileStreamItem, HomeRow } from "./components/mobile/MobileHome";
 import { MobileDetailPanel } from "./components/mobile/MobileDetailPanel";
 import { AuthModal } from "./components/auth/AuthModal";
+import { Hero, HERO_DEFAULT_THEME } from "./components/media/Hero";
 import { NotificationBell } from "./components/notifications/NotificationBell";
 import { useNotifications } from "./hooks/useNotifications";
 import { ScheduleView } from "./components/schedule/ScheduleView";
@@ -97,7 +98,7 @@ import { formatProfileDate } from "./utils/format";
 
 // ── Services ──────────────────────────────────────────────────────────────────
 import {
-  tmdbFetch, fetchTMDBLogoPath, searchTMDBMatchForLibraryItem,
+  tmdbFetch, searchTMDBMatchForLibraryItem,
   imdbFetchTitle, extractIMDbRating, extractIMDbVotes,
 } from "./services/tmdb";
 import { omdbFetch } from "./services/omdb";
@@ -673,7 +674,7 @@ function ProfilePage({
 
         {/* Info below avatar */}
         <div className="flex flex-col items-center pb-6 pt-[52px] text-center px-4 sm:pb-7 sm:pt-[68px] sm:px-6">
-          <h1 className="font-display italic text-[22px] leading-tight tracking-tight text-white sm:text-[26px]">{profile.username}</h1>
+          <h1 className="font-display text-[22px] leading-tight tracking-tight text-white sm:text-[26px]">{profile.username}</h1>
           <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/30">Member since {formatProfileDate(profile.memberSince)}</p>
           {profile.bio && <p className="mt-2 max-w-[400px] text-[12px] leading-relaxed text-white/45">{profile.bio}</p>}
 
@@ -1234,10 +1235,32 @@ function GoodFilmFooter() {
 }
 
 
-function AppShell({ children }: { children: React.ReactNode }) {
+function AppShell({ children, ambientColor }: { children: React.ReactNode; ambientColor?: string | null }) {
   return (
     <div dir="ltr" className="min-h-screen overflow-x-hidden bg-[#07080d] text-white">
-      <div className="pointer-events-none fixed inset-0 -z-10">
+      {/* No z-index here on purpose (same lesson as the Hero wash div hit
+          earlier): this root wrapper doesn't establish its own stacking
+          context, so a negative z-index on this fixed layer escapes to
+          compete at a higher ancestor's context and can lose outright,
+          rendering nothing regardless of color/opacity (reproduced live
+          with a forced solid-red background that still didn't show).
+          Being the first child before `{children}` already guarantees
+          correct paint order via plain DOM order. */}
+      <div className="pointer-events-none fixed inset-0">
+        {/* Ambient hero tint — lives on this `fixed` layer (not a per-section
+            absolutely-positioned div) specifically because `fixed` already
+            covers the whole page regardless of scroll/content height, with
+            no finite height to guess, no z-index stacking to escape, and no
+            overflow-hidden clip edge to seam against — the entire class of
+            bugs hit building a local wash div. Matches Cinejoy: the hero's
+            color tints the WHOLE page (not just the area right below it),
+            fading toward (not all the way to) the base tone by the bottom. */}
+        {ambientColor && (
+          <div
+            className="absolute inset-0 transition-[background] duration-[1500ms] ease-out"
+            style={{ background: `linear-gradient(to bottom, ${ambientColor}b3 0%, ${ambientColor}99 35%, ${ambientColor}80 70%, ${ambientColor}66 100%)` }}
+          />
+        )}
         {/* Base gradient */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_120%_80%_at_50%_-10%,rgba(239,180,63,0.06),transparent_55%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_0%_50%,rgba(14,30,65,0.28),transparent_60%)]" />
@@ -1472,6 +1495,24 @@ function TopPillNav({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const popoverRef = React.useRef<HTMLDivElement>(null);
   const userBtnRef = React.useRef<HTMLButtonElement>(null);
+  // Nav hides while scrolling down, but reappears (fixed, over whatever's
+  // beneath it) the moment the user scrolls up even a little — standard
+  // "reveal on scroll-up" pattern, plus always visible near the very top.
+  const [navVisible, setNavVisible] = useState(true);
+  const lastScrollY = useRef(0);
+  useEffect(() => {
+    lastScrollY.current = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - lastScrollY.current;
+      if (y < 80) setNavVisible(true);
+      else if (delta > 4) setNavVisible(false);
+      else if (delta < -4) setNavVisible(true);
+      lastScrollY.current = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   // Close popover on outside click
   useEffect(() => {
@@ -1536,28 +1577,43 @@ function TopPillNav({
 
   return (
     <>
-      {/* ── Cinematic top nav — desktop only (md+); mobile uses MobileTopBar ── */}
-      <header className="sticky top-0 z-[60] w-full bg-[#080604] hidden md:block" style={{ isolation: "isolate" }}>
-        {/* Bottom border line */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[rgba(245,239,225,0.06)]" />
+      {/* ── Cinematic top nav — desktop only (md+); mobile uses MobileTopBar ──
+           Fixed, but slides out of view while scrolling down and reappears the
+           moment the user scrolls up (or is near the very top). ── */}
+      <header
+        className={cn(
+          "fixed top-0 z-[60] w-full hidden md:block transition-transform duration-300 ease-out",
+          navVisible ? "translate-y-0" : "-translate-y-full"
+        )}
+        style={{ isolation: "isolate" }}
+      >
+        <div className="relative grid grid-cols-[1fr_auto_1fr] items-center px-14 py-3.5 gap-6">
 
-        <div className="relative flex items-center px-14 py-3.5 gap-6">
-
-          {/* ── LEFT: Logo wordmark ── */}
-          <motion.button
-            whileTap={{ scale: 0.97 }}
-            onClick={() => { setActiveTab("home"); setIsSearchOpen(false); setSearch(""); setMobileMenuOpen(false); }}
-            className="shrink-0"
-          >
-            <span
-              className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
+          {/* ── LEFT ZONE: Logo wordmark — same glass-pill backing as the
+               other two zones, so the whole nav reads identically whether
+               it's floating over a bright hero (Home) or a flat page bg
+               (every other tab) instead of relying on a full-width gradient
+               that only looks right against one of those. ── */}
+          <div className="flex items-center justify-start">
+            <motion.button
+              whileTap={{ scale: 0.97 }}
+              onClick={() => { setActiveTab("home"); setIsSearchOpen(false); setSearch(""); setMobileMenuOpen(false); }}
+              className="shrink-0 rounded-full px-4 py-2 backdrop-saturate-[1.4]"
+              style={{ backgroundColor: "rgba(16,16,18,0.5)", backdropFilter: "blur(20px)" }}
             >
-              GOODFILM
-            </span>
-          </motion.button>
+              <span
+                className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
+              >
+                GOODFILM
+              </span>
+            </motion.button>
+          </div>
 
-          {/* ── RIGHT-PUSHED: Nav links — hidden on mobile, visible md+ ── */}
-          <nav className="hidden md:flex items-center gap-1 ml-auto">
+          {/* ── CENTER ZONE: Nav links — hidden on mobile, visible md+ ── */}
+          <nav
+            className="hidden md:flex items-center gap-1 rounded-full px-1.5 backdrop-saturate-[1.4]"
+            style={{ backgroundColor: "rgba(16,16,18,0.5)", backdropFilter: "blur(20px)" }}
+          >
             {items.map((item) => {
               const active = item.key === activeTab;
               return (
@@ -1565,19 +1621,19 @@ function TopPillNav({
                   key={item.key}
                   onClick={() => { setActiveTab(item.key); setIsSearchOpen(false); setSearch(""); }}
                   whileTap={{ scale: 0.97 }}
-                  className="relative px-[18px] py-[9px] text-[14px] transition-colors"
+                  className="relative flex h-[45px] items-center px-[15px] text-[14px] font-semibold transition-colors"
                 >
                   {active && (
                     <motion.div
                       layoutId="nav-pill"
-                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
+                      className="absolute inset-0 rounded-full"
                       style={{ background: "var(--gf-amber)" }}
                       transition={{ type: "spring", stiffness: 400, damping: 32 }}
                     />
                   )}
                   <span className={cn(
                     "relative z-10 transition-colors duration-200",
-                    active ? "text-[#f5efe1] font-semibold" : "text-[rgba(245,239,225,0.62)] font-medium hover:text-[#f5efe1]"
+                    active ? "text-[#0a0807] font-semibold" : "text-[rgba(245,239,225,0.62)] font-medium hover:text-[#f5efe1]"
                   )}>
                     {item.label}
                   </span>
@@ -1586,13 +1642,16 @@ function TopPillNav({
             })}
           </nav>
 
-          {/* ── FAR RIGHT: Saved + Search + Sign In ── */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* ── RIGHT ZONE: Saved + Search + Sign In ── */}
+          <div
+            className="flex w-fit items-center gap-2 justify-self-end rounded-full px-2 backdrop-saturate-[1.4] shrink-0"
+            style={{ backgroundColor: "rgba(16,16,18,0.5)", backdropFilter: "blur(20px)" }}
+          >
             {/* Library */}
             <motion.button
               whileTap={{ scale: 0.97 }}
               onClick={() => { setActiveTab("lists"); setIsSearchOpen(false); setSearch(""); }}
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1]"
               aria-label="Library"
             >
               <Heart size={16} strokeWidth={1.8} />
@@ -1623,13 +1682,13 @@ function TopPillNav({
                 ref={userBtnRef}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => currentUser ? setShowUserPopover(v => !v) : onOpenProfile("profile")}
-                className="h-9 rounded-full bg-[#f5efe1] px-[22px] text-[14px] font-semibold text-[#0a0807] transition-colors hover:bg-white"
-                aria-label="Profile"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f5efe1] text-[#0a0807] transition-colors hover:bg-white"
+                aria-label={currentUser ? "Profile" : "Sign in"}
               >
                 {currentUser && userProfile ? (
                   <span className="text-[11px] font-black">{(userProfile.username || currentUser.email || "U").slice(0,1).toUpperCase()}</span>
                 ) : (
-                  "Sign In"
+                  <User size={16} strokeWidth={2} />
                 )}
               </motion.button>
 
@@ -1947,333 +2006,12 @@ function RichSynopsis({ text, omdbPlot }: { text: string; omdbPlot?: string | nu
   );
 }
 
-// ── Genre-driven colour themes ──────────────────────────────────────────────
-const HERO_GENRE_THEMES: Record<number, { bg1: string; bg2: string; accent: string; btnBg: string; btnShadow: string }> = {
-  28:   { bg1:"#2a0a00", bg2:"#160400", accent:"#ff6030", btnBg:"#d45020", btnShadow:"rgba(212,80,32,0.55)"  }, // Action
-  12:   { bg1:"#001a0a", bg2:"#000d05", accent:"#00d964", btnBg:"#00b050", btnShadow:"rgba(0,176,80,0.55)"   }, // Adventure
-  16:   { bg1:"#001c1c", bg2:"#000e0e", accent:"#00e5e5", btnBg:"#00acc1", btnShadow:"rgba(0,172,193,0.55)"  }, // Animation
-  35:   { bg1:"#201400", bg2:"#120a00", accent:"#ffd600", btnBg:"#f9a825", btnShadow:"rgba(249,168,37,0.55)" }, // Comedy
-  80:   { bg1:"#280000", bg2:"#140000", accent:"#ff1a1a", btnBg:"#b71c1c", btnShadow:"rgba(183,28,28,0.55)"  }, // Crime
-  18:   { bg1:"#080818", bg2:"#04040e", accent:"#7c83e0", btnBg:"#5c6bc0", btnShadow:"rgba(92,107,192,0.55)" }, // Drama
-  14:   { bg1:"#001020", bg2:"#000810", accent:"#40a0ff", btnBg:"#1565c0", btnShadow:"rgba(21,101,192,0.55)" }, // Fantasy
-  27:   { bg1:"#130018", bg2:"#08000e", accent:"#b040e0", btnBg:"#7b1fa2", btnShadow:"rgba(123,31,162,0.55)" }, // Horror
-  9648: { bg1:"#00101a", bg2:"#000810", accent:"#00aaff", btnBg:"#0277bd", btnShadow:"rgba(2,119,189,0.55)"  }, // Mystery
-  10749:{ bg1:"#220010", bg2:"#120008", accent:"#f06292", btnBg:"#c2185b", btnShadow:"rgba(194,24,91,0.55)"  }, // Romance
-  878:  { bg1:"#000820", bg2:"#000410", accent:"#40c4ff", btnBg:"#0288d1", btnShadow:"rgba(2,136,209,0.55)"  }, // Sci-Fi
-  53:   { bg1:"#200c00", bg2:"#100600", accent:"#ff9800", btnBg:"#e65100", btnShadow:"rgba(230,81,0,0.55)"   }, // Thriller
-};
-const HERO_DEFAULT_THEME = { bg1:"#1a0000", bg2:"#0a0000", accent:"#00e676", btnBg:"#00c853", btnShadow:"rgba(0,200,83,0.55)" };
-
-function Hero({
-  items,
-  fallbackItem,
-  onOpen,
-  onToggleWatchlist,
-}: {
-  items: MediaItem[];
-  fallbackItem?: MediaItem | null;
-  onOpen: (item: MediaItem, mediaType: MediaType) => void;
-  onToggleWatchlist: (item: MediaItem, mediaType: MediaType) => void;
-}) {
-  const sourceItems = items.length ? items : fallbackItem ? [fallbackItem] : [];
-  const [heroIndex, setHeroIndex]   = useState(0);
-  const [trailerKey, setTrailerKey] = useState<string | null>(null);
-  const [omdbData, setOmdbData]     = useState<{ imdb: string | null; metacritic: string | null }>({ imdb: null, metacritic: null });
-
-  // Inject Google display font once
-  useEffect(() => {
-    if (document.getElementById("hero-display-font")) return;
-    const link = document.createElement("link");
-    link.id   = "hero-display-font";
-    link.rel  = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Creepster&family=Bebas+Neue&display=swap";
-    document.head.appendChild(link);
-  }, []);
-
-  useEffect(() => { setHeroIndex(0); }, [sourceItems.length, sourceItems[0]?.id]);
-
-  // Auto-rotate hero every 9 s
-  useEffect(() => {
-    if (sourceItems.length <= 1) return;
-    const t = window.setInterval(() => setHeroIndex(p => (p + 1) % sourceItems.length), 9000);
-    return () => window.clearInterval(t);
-  }, [sourceItems.length]);
-
-  // Trailer key
-  useEffect(() => {
-    const cur = sourceItems[heroIndex];
-    if (!cur) return;
-    setTrailerKey(null);
-    const mt: MediaType = cur.media_type || (cur.first_air_date ? "tv" : "movie");
-    tmdbFetch<{ results: VideoResult[] }>(`/${mt}/${cur.id}/videos`)
-      .then(res => {
-        const vids = res.results || [];
-        const t = vids.find(v => v.site === "YouTube" && v.type === "Trailer")
-               || vids.find(v => v.site === "YouTube" && v.type === "Teaser")
-               || vids.find(v => v.site === "YouTube");
-        setTrailerKey(t?.key || null);
-      }).catch(() => {});
-  }, [heroIndex, sourceItems.length]);
-
-  // OMDB ratings
-  useEffect(() => {
-    const cur = sourceItems[heroIndex];
-    if (!cur) { setOmdbData({ imdb: null, metacritic: null }); return; }
-    setOmdbData({ imdb: null, metacritic: null });
-    const t = getTitle(cur);
-    const y = getYear(cur);
-    omdbFetch({ t, ...(y && y !== "—" ? { y } : {}) })
-      .then(d => {
-        if (d) setOmdbData({
-          imdb:       d.imdbRating && d.imdbRating !== "N/A" ? d.imdbRating : null,
-          metacritic: d.Metascore  && d.Metascore  !== "N/A" ? d.Metascore  : null,
-        });
-      }).catch(() => {});
-  }, [heroIndex, sourceItems.length]);
-
-  const item = sourceItems[heroIndex] || fallbackItem || null;
-  if (!item) return <div className="h-[600px] bg-black" />;
-
-  const mediaType: MediaType   = item.media_type || (item.first_air_date ? "tv" : "movie");
-  const backdrop  = item.backdrop_path ? `${BACKDROP_BASE}${item.backdrop_path}` : "";
-
-  const GENRES: Record<number, string> = { 28:"Action",12:"Adventure",16:"Animation",35:"Comedy",80:"Crime",99:"Documentary",18:"Drama",10751:"Family",14:"Fantasy",36:"History",27:"Horror",10402:"Music",9648:"Mystery",10749:"Romance",878:"Sci-Fi",53:"Thriller",10752:"War",37:"Western",10759:"Action & Adventure",10765:"Sci-Fi & Fantasy" };
-  const genres    = (item.genre_ids || []).slice(0, 4).map(id => GENRES[id]).filter(Boolean);
-  const year      = getYear(item);
-  const isTv      = mediaType === "tv";
-  const subtitle  = isTv ? "Season 1" : year ? `${year}` : "";
-  const rating    = item.vote_average || 0;
-  const starCount = Math.round(rating / 2);      // 0–5
-  const imdbLabel = omdbData.imdb || (rating > 0 ? rating.toFixed(1) : null);
-
-  // Dynamic theme from primary genre
-  const primaryGid = (item.genre_ids || [])[0];
-  const theme = HERO_GENRE_THEMES[primaryGid] ?? HERO_DEFAULT_THEME;
-
-  return (
-    <section
-      className="relative w-full overflow-hidden cursor-pointer"
-      onClick={() => onOpen(item, mediaType)}
-      style={{
-        height: "clamp(620px, 92vh, 980px)",
-        background: `radial-gradient(ellipse 90% 75% at 62% 38%, ${theme.bg1} 0%, ${theme.bg2} 48%, #000 100%)`,
-        // No CSS background transition — gradient transitions force full repaints on every zoom frame
-        contain: "layout style",
-      }}
-    >
-      {/* ── Single full-bleed backdrop image — no separate character crop layer
-          (that second image was what caused the double-exposure look) ── */}
-      {USE_SIMPLE_ANIMATIONS ? (
-        <div className="absolute inset-0 z-[0]" style={{ filter: "saturate(1.1)" }}>
-          {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover" />}
-        </div>
-      ) : (
-        <AnimatePresence mode="sync">
-          <motion.div
-            key={`bgtint-${heroIndex}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 1.1 }}
-            className="absolute inset-0 z-[0]"
-            style={{ filter: "saturate(1.1) contrast(1.03)" }}
-          >
-            {backdrop && <img src={backdrop} alt="" className="h-full w-full object-cover" />}
-          </motion.div>
-        </AnimatePresence>
-      )}
-
-      {/* ── Film grain — desktop only ── */}
-      {!IS_MOBILE && (
-        <div
-          className="pointer-events-none absolute inset-0 z-[1] opacity-[0.032] mix-blend-screen"
-          style={{
-            backgroundImage:`url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23g)'/%3E%3C/svg%3E")`,
-            backgroundRepeat:"repeat", backgroundSize:"160px 160px",
-          }}
-        />
-      )}
-
-      {/* ── Legibility scrim — bottom-up like a single cohesive image, no left curtain ── */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[78%] bg-gradient-to-t from-black via-black/75 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-28 bg-gradient-to-b from-black/50 to-transparent" />
-
-      {/* ── Information block — bottom-left, like a real full-bleed hero ── */}
-      <div className="absolute inset-0 z-[4] flex flex-col justify-center overflow-hidden px-6 pb-12 sm:px-10 md:px-14 lg:px-20">
-        <motion.div
-          key={`info-${heroIndex}`}
-          initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0, y: 16 }}
-          animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1, y: 0 }}
-          transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="flex w-full max-w-[640px] flex-col items-start text-left"
-        >
-
-          {/* Title — display / horror font */}
-          <motion.h1
-            key={`title-${heroIndex}`}
-            initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0, y: -10 }}
-            animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1, y: 0 }}
-            transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.5, delay: 0.06 }}
-            className="mb-1 line-clamp-2 leading-[0.95] uppercase tracking-wide"
-            style={{
-              fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontSize: "clamp(36px, 5.5vw, 76px)",
-              color: theme.accent,
-              textShadow: `0 0 48px ${theme.accent}50, 0 3px 10px rgba(0,0,0,.95)`,
-            }}
-          >
-            {getTitle(item)}
-          </motion.h1>
-
-          {/* Season / Year subtitle */}
-          {subtitle && (
-            <motion.p
-              initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0 }}
-              animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1 }}
-              transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.4, delay: 0.12 }}
-              className="mb-3 text-[16px] font-semibold text-white/75 sm:text-[18px]"
-            >
-              {subtitle}
-            </motion.p>
-          )}
-
-          {/* 5-star rating */}
-          <motion.div
-            initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0 }}
-            animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1 }}
-            transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.4, delay: 0.18 }}
-            className="mb-3 flex items-center gap-1"
-          >
-            {[1,2,3,4,5].map(i => (
-              <Star
-                key={i} size={18}
-                className={i <= starCount ? "fill-[#ffd700] text-[#ffd700]" : "fill-white/15 text-white/15"}
-              />
-            ))}
-            {imdbLabel && (
-              <span className="ml-2 text-[12px] text-white/38">{imdbLabel} / 10</span>
-            )}
-          </motion.div>
-
-          {/* Genres with pipe separators */}
-          {genres.length > 0 && (
-            <motion.div
-              initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0 }}
-              animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1 }}
-              transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.4, delay: 0.24 }}
-              className="mb-5 flex flex-wrap items-center"
-            >
-              {genres.map((g, i) => (
-                <React.Fragment key={g}>
-                  {i > 0 && <span className="mx-2.5 select-none text-[14px] text-white/25">|</span>}
-                  <span className="text-[13px] font-medium text-white/62">{g}</span>
-                </React.Fragment>
-              ))}
-            </motion.div>
-          )}
-
-          {/* Overview */}
-          {item.overview && (
-            <motion.p
-              initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0 }}
-              animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1 }}
-              transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.4, delay: 0.30 }}
-              className="mb-7 max-w-[350px] text-[13px] leading-[1.82] text-white/48 md:text-[13.5px]"
-            >
-              {item.overview.slice(0, 145)}{item.overview.length > 145 ? "…" : ""}
-            </motion.p>
-          )}
-
-          {/* Pill buttons */}
-          <motion.div
-            initial={USE_SIMPLE_ANIMATIONS ? false : { opacity: 0, y: 8 }}
-            animate={USE_SIMPLE_ANIMATIONS ? undefined : { opacity: 1, y: 0 }}
-            transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.4, delay: 0.38 }}
-            className="flex items-center gap-3"
-          >
-            {/* Primary pill — theme colour + play icon + first genre */}
-            <motion.button
-              whileHover={{ scale: 1.06, filter: "brightness(1.12)" }}
-              whileTap={{ scale: 0.95 }}
-              onClick={(e) => { e.stopPropagation(); onOpen(item, mediaType); }}
-              className="inline-flex items-center gap-2 rounded-full px-5 py-[10px] text-[13px] font-bold text-white transition"
-              style={{ background: theme.btnBg, boxShadow: `0 4px 28px ${theme.btnShadow}` }}
-            >
-              <Play size={13} className="fill-white shrink-0" />
-              {genres[0] ?? "Watch"}
-            </motion.button>
-
-            {/* Secondary outline pill — Trailer */}
-            <motion.button
-              whileHover={{ scale: 1.06, backgroundColor: "rgba(255,255,255,0.09)" }}
-              whileTap={{ scale: 0.95 }}
-              onClick={(e) => {
-                e.stopPropagation();
-                trailerKey
-                  ? window.open(`https://www.youtube.com/watch?v=${trailerKey}`, "_blank")
-                  : onOpen(item, mediaType);
-              }}
-              className="inline-flex items-center gap-2 rounded-full border border-white/38 bg-transparent px-5 py-[10px] text-[13px] font-semibold text-white/80 backdrop-blur-sm transition hover:border-white/60 hover:text-white"
-            >
-              Trailer
-            </motion.button>
-          </motion.div>
-        </motion.div>
-      </div>
-
-      {/* ── BOTTOM-LEFT: Hairline phosphor screen — desktop only, amber-tinted ── */}
-      {!IS_MOBILE && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 0.85 }}
-          transition={{ duration: 1.2, delay: 0.6 }}
-          // Sits inside the info block's pb-40 band; min-height gate = viewports where the text block can't overflow into it
-          className="absolute bottom-4 left-20 z-[5] hidden w-[170px] lg:[@media(min-height:840px)]:block"
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            ["--hairline-plate" as string]: "#000",
-            ["--hairline-hi" as string]: "var(--gf-amber)",
-            ["--hairline-edge" as string]: "var(--gf-text-muted)",
-            ["--hairline-mid" as string]: "var(--gf-text-dim)",
-            ["--hairline-lo" as string]: "#2a231b",
-          } as React.CSSProperties}
-        >
-          <Phosphor play intensity={0.6} theme="dark" label="Phosphor screen that glows where the pointer passes" />
-        </motion.div>
-      )}
-
-      {/* ── Minimal dot indicators — bottom-right, out of the text block's way ── */}
-      {sourceItems.length > 1 && (
-        <div className="absolute bottom-6 right-6 z-[5] flex items-center gap-1.5 sm:bottom-8 sm:right-10 md:right-14 lg:right-20">
-          {sourceItems.slice(0, 10).map((entry, idx) => {
-            const isActive = idx === heroIndex;
-            return (
-              <button
-                key={entry.id}
-                onClick={(e) => { e.stopPropagation(); setHeroIndex(idx); }}
-                aria-label={`Show ${getTitle(entry)}`}
-                className="rounded-full transition-all duration-300"
-                style={{
-                  width: isActive ? 20 : 6,
-                  height: 6,
-                  background: isActive ? "#e8a020" : "rgba(255,255,255,0.35)",
-                }}
-              />
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
-}
-
 
 
 function SectionHeading({ title }: { title: string }) {
   return (
     <div className="mb-5 flex items-center gap-3">
-      <h2 className="font-display italic text-[18px] text-white/70">{title}</h2>
-      <div className="h-px flex-1 bg-white/[0.05]" />
+      <h2 className="font-display text-[18px] text-white/70">{title}</h2>
     </div>
   );
 }
@@ -2300,11 +2038,8 @@ const PosterCard = React.memo(function PosterCard({
 }) {
   const title = "mediaType" in item ? item.title : getTitle(item);
   const posterPath = "mediaType" in item ? item.posterPath : item.poster_path;
-  const backdropPath = "mediaType" in item ? item.backdropPath : item.backdrop_path;
-  const cardImage = backdropPath || posterPath;
   const year = "mediaType" in item ? item.year : getYear(item);
   const rating = "rating" in item ? item.rating : item.vote_average;
-  const [logoData, setLogoData] = useState<{ path: string | null; width: number; height: number }>({ path: null, width: 0, height: 0 });
   // Fixed accent glow — a canvas color-sample used to live here, fetching a
   // second copy of the poster via a crossOrigin="anonymous" Image() to read
   // its average pixel color. image.tmdb.org never sends CORS headers, so
@@ -2313,145 +2048,120 @@ const PosterCard = React.memo(function PosterCard({
   // download per poster and spammed the console with CORS errors.
   const glowColor = "rgba(232,160,32,0.45)";
   const [hovered, setHovered] = useState(false);
-
-  // Cards aren't virtualized — every rail mounts every card immediately, even
-  // ones off-screen. Gate the per-card logo fetch (a separate TMDB request
-  // per poster) behind visibility so only cards actually scrolled into view
-  // fire it, instead of ~100+ of them firing on Home at once and queuing
-  // behind each other for the shared TMDB request slots.
   const cardRef = useRef<HTMLDivElement>(null);
-  const [isNearViewport, setIsNearViewport] = useState(false);
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setIsNearViewport(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "300px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!isNearViewport) return;
-    let cancelled = false;
-    fetchTMDBLogoPath(mediaType, item.id).then((data) => { if (!cancelled) setLogoData(data); });
-    return () => { cancelled = true; };
-  }, [mediaType, item.id, isNearViewport]);
 
   const sizeClasses =
     size === "large"
-      ? "w-[280px] min-w-[280px] md:w-[320px] md:min-w-[320px] lg:w-[360px] lg:min-w-[360px]"
+      ? "w-[240px] min-w-[240px] md:w-[260px] md:min-w-[260px] lg:w-[280px] lg:min-w-[280px]"
       : size === "grid"
         ? "w-full min-w-0"
-        : "w-[200px] min-w-[200px] sm:w-[230px] sm:min-w-[230px] lg:w-[260px] lg:min-w-[260px]";
+        : "w-[200px] min-w-[200px] sm:w-[215px] sm:min-w-[215px] lg:w-[230px] lg:min-w-[230px]";
 
   return (
     <motion.div
       ref={cardRef}
       onHoverStart={USE_SIMPLE_ANIMATIONS ? undefined : () => setHovered(true)}
       onHoverEnd={USE_SIMPLE_ANIMATIONS ? undefined : () => setHovered(false)}
-      whileHover={USE_SIMPLE_ANIMATIONS ? undefined : { y: -5, scale: 1.02 }}
+      whileHover={USE_SIMPLE_ANIMATIONS ? undefined : { y: -5 }}
       transition={USE_SIMPLE_ANIMATIONS ? undefined : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className={cn("group relative cursor-pointer snap-start", sizeClasses)}
+      className={cn("group relative flex cursor-pointer flex-col snap-start", sizeClasses)}
     >
-      {/* Color glow shadow under card — desktop only */}
-      {!IS_MOBILE && (
-        <motion.div
-          animate={{ opacity: hovered ? 1 : 0 }}
-          transition={{ duration: 0.3 }}
-          className="absolute -inset-2 -z-10 rounded-[22px] blur-xl"
-          style={{ background: glowColor }}
-        />
-      )}
-
       <div onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()} className="block w-full cursor-pointer text-left">
-        <div className="relative aspect-[16/9] overflow-hidden rounded-[14px] bg-[#0d0f14] shadow-[0_8px_28px_rgba(0,0,0,0.5)]">
-          {/* Image */}
-          {cardImage ? (
+        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-[#0d0f14] shadow-[0_8px_28px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-white/[0.14]">
+          {/* Image — poster crop, matching Cinejoy's portrait card */}
+          {posterPath ? (
             <img
-              src={cardImage?.startsWith("http") ? cardImage : `${(backdropPath || !posterPath) ? BACKDROP_BASE : POSTER_BASE}${cardImage}`}
+              src={posterPath?.startsWith("http") ? posterPath : `${POSTER_BASE}${posterPath}`}
               alt={title}
               loading="lazy"
-              className="h-full w-full object-cover object-center transition duration-500 group-hover:scale-[1.07]"
+              className="h-full w-full object-cover object-center transition duration-500 group-hover:scale-[1.04]"
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-[#0d0f14]">
-              <Film size={24} className="text-white/10" />
+              <Film size={20} className="text-white/10" />
             </div>
           )}
-
-          {/* Cinematic dark gradient */}
-          <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0)_35%,rgba(0,0,0,0.65)_70%,rgba(0,0,0,0.92)_100%)]" />
 
           {/* Hover border glow — desktop only */}
           {!IS_MOBILE && (
             <motion.div
               animate={{ opacity: hovered ? 1 : 0 }}
               transition={{ duration: 0.25 }}
-              className="pointer-events-none absolute inset-0 rounded-[14px] ring-1 ring-inset"
+              className="pointer-events-none absolute inset-0 rounded-[10px] ring-1 ring-inset"
               style={{ boxShadow: `inset 0 0 0 1px ${glowColor}` }}
             />
           )}
 
-          {/* Rating badge — top left */}
-          {rating && Number(rating) > 0 && (
-            <div className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-sm bg-black/60 px-1.5 py-0.5 backdrop-blur-sm">
-              <Star size={9} className="fill-[#e8a020] text-[#e8a020]" />
-              <span className="text-[10px] font-bold text-white">{Number(rating).toFixed(1)}</span>
-            </div>
-          )}
-
-          {/* Status buttons — always visible for reliable touch access */}
-          <div className="absolute right-2 top-2 flex flex-col gap-1.5">
-            <motion.button
-              whileTap={{ scale: 0.88 }}
-              onClick={(e) => { e.stopPropagation(); onToggleWatchlist(); }}
-              className={cn(
-                "pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90",
-                inWatchlist ? "bg-[#e8a020] shadow-[0_2px_10px_rgba(239,180,63,0.5)]" : "bg-black/65 hover:bg-[#e8a020]"
-              )}
-            >
-              <Bookmark size={12} className={inWatchlist ? "fill-black text-black" : "text-white"} />
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.88 }}
-              onClick={(e) => { e.stopPropagation(); onToggleWatched(); }}
-              className={cn(
-                "pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90",
-                inWatched ? "bg-white shadow-[0_2px_10px_rgba(255,255,255,0.3)]" : "bg-black/65 hover:bg-white"
-              )}
-            >
-              <Eye size={12} className={inWatched ? "fill-black text-black" : "text-white"} />
-            </motion.button>
-          </div>
-
-          {/* Bottom info */}
-          <div className="absolute inset-x-0 bottom-0 p-3">
-            {logoData.path ? (
-              <img
-                src={`${BACKDROP_BASE}${logoData.path}`}
-                alt={title}
-                className="max-h-[36px] max-w-[60%] object-contain object-left drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
-              />
-            ) : (
-              <div className="line-clamp-1 text-[13px] font-bold tracking-[-0.02em] text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">{title}</div>
-            )}
-            <div className="mt-1 flex items-center gap-1.5 text-[10px] text-white/45">
-              <span className="font-semibold uppercase tracking-widest">{mediaType === "movie" ? "Film" : "Series"}</span>
-              {year && <><span className="text-white/20">·</span><span>{year}</span></>}
+          {/* Hover-reveal action tray — slides up from the bottom, clipped by overflow-hidden */}
+          <div
+            className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-between gap-1.5 p-2 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0"
+            style={{ background: "linear-gradient(to top, rgba(7,5,4,0.95) 70%, transparent)" }}
+          >
+            {rating && Number(rating) > 0 ? (
+              <div className="flex items-center gap-1">
+                <Star size={10} className="fill-[#e8a020] text-[#e8a020]" />
+                <span className="text-[10px] font-bold text-white">{Number(rating).toFixed(1)}</span>
+              </div>
+            ) : <span />}
+            <div className="flex gap-1">
+              <motion.button
+                whileTap={{ scale: 0.88 }}
+                onClick={(e) => { e.stopPropagation(); onToggleWatchlist(); }}
+                className={cn(
+                  "pointer-events-auto flex h-7 w-7 items-center justify-center rounded-full transition active:scale-90",
+                  inWatchlist ? "bg-[#e8a020]" : "bg-white/10 hover:bg-[#e8a020]"
+                )}
+              >
+                <Bookmark size={11} className={inWatchlist ? "fill-black text-black" : "text-white"} />
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.88 }}
+                onClick={(e) => { e.stopPropagation(); onToggleWatched(); }}
+                className={cn(
+                  "pointer-events-auto flex h-7 w-7 items-center justify-center rounded-full transition active:scale-90",
+                  inWatched ? "bg-white" : "bg-white/10 hover:bg-white"
+                )}
+              >
+                <Eye size={11} className={inWatched ? "fill-black text-black" : "text-white"} />
+              </motion.button>
             </div>
           </div>
+        </div>
+
+        {/* Caption below poster — title + year, matching Cinejoy's card layout */}
+        <div className="pt-2">
+          <div className="line-clamp-1 text-[13px] font-extrabold tracking-[-0.01em] text-white">{title}</div>
+          {year && <div className="mt-1 text-[10px] text-white/45">{year}</div>}
         </div>
       </div>
     </motion.div>
   );
 });
+
+// ── Small pill toggle — Today/This Week, Movies/Shows, etc. ─────────────────
+function SegmentedToggle<T extends string>({ value, options, onChange }: {
+  value: T;
+  options: { key: T; label: string }[];
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white/[0.06] p-1">
+      {options.map((opt) => (
+        <button
+          key={opt.key}
+          type="button"
+          onClick={() => onChange(opt.key)}
+          className={cn(
+            "rounded-full px-3 py-1 text-[12px] font-semibold transition-colors",
+            value === opt.key ? "bg-white text-black" : "text-white/55 hover:text-white"
+          )}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const Rail = React.memo(function Rail({
   title,
@@ -2464,6 +2174,7 @@ const Rail = React.memo(function Rail({
   watchedKeys,
   ratings,
   largeCards = false,
+  rightAccessory,
 }: {
   title: string;
   items: MediaItem[];
@@ -2475,13 +2186,14 @@ const Rail = React.memo(function Rail({
   watchedKeys: Set<string>;
   ratings: Record<string, number>;
   largeCards?: boolean;
+  rightAccessory?: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const visibleItems = IS_MOBILE ? items.slice(0, 12) : items;
 
   const scroll = (direction: "left" | "right") => {
     ref.current?.scrollBy({
-      left: direction === "left" ? (largeCards ? -340 : -280) : largeCards ? 340 : 280,
+      left: direction === "left" ? (largeCards ? -400 : -340) : largeCards ? 400 : 340,
       behavior: "smooth",
     });
   };
@@ -2493,30 +2205,32 @@ const Rail = React.memo(function Rail({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="mb-4 flex items-center gap-3">
-        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">{title}</h3>
-        <div className="h-px flex-1 bg-white/[0.05]" />
-      </div>
+      {(title || rightAccessory) && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          {title && <h3 className="font-display font-bold tracking-tight text-[20px] text-white/90 md:text-[24px]">{title}</h3>}
+          {rightAccessory}
+        </div>
+      )}
 
-      <div className="relative">
+      <div className="group/rail relative">
         <button
           onClick={() => scroll("left")}
-          className="absolute -left-4 top-1/2 z-10 -translate-y-1/2 hidden rounded-full border border-white/8 bg-[#07080d]/95 p-3 text-white/40 shadow-xl backdrop-blur-sm transition hover:border-[#e8a020]/40 hover:text-[#e8a020] active:scale-90 sm:flex"
+          className="absolute -left-3 top-1/2 z-10 -translate-y-1/2 hidden rounded-full bg-black/30 p-2 text-white/60 opacity-0 backdrop-blur-sm transition duration-200 hover:bg-black/50 hover:text-[#e8a020] active:scale-90 group-hover/rail:opacity-100 sm:flex"
         >
-          <ChevronLeft size={16} />
+          <ChevronLeft size={14} />
         </button>
         <button
           onClick={() => scroll("right")}
-          className="absolute -right-4 top-1/2 z-10 -translate-y-1/2 hidden rounded-full border border-white/8 bg-[#07080d]/95 p-3 text-white/40 shadow-xl backdrop-blur-sm transition hover:border-[#e8a020]/40 hover:text-[#e8a020] active:scale-90 sm:flex"
+          className="absolute -right-3 top-1/2 z-10 -translate-y-1/2 hidden rounded-full bg-black/30 p-2 text-white/60 opacity-0 backdrop-blur-sm transition duration-200 hover:bg-black/50 hover:text-[#e8a020] active:scale-90 group-hover/rail:opacity-100 sm:flex"
         >
-          <ChevronRight size={16} />
+          <ChevronRight size={14} />
         </button>
 
         <div
           ref={ref}
           className={cn(
             "flex overflow-x-auto pb-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory md:snap-none touch-pan-x",
-            largeCards ? "gap-3 md:gap-4" : "gap-2.5 md:gap-3"
+            largeCards ? "gap-4 md:gap-5" : "gap-4 md:gap-5"
           )}
         >
           {visibleItems.map((item) => {
@@ -2719,8 +2433,7 @@ function ContentRow({
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="mb-4 flex items-center gap-3">
-        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">{title}</h3>
-        <div className="h-px flex-1 bg-white/[0.05]" />
+        <h3 className="font-display font-bold tracking-tight text-[20px] text-white/90 md:text-[24px]">{title}</h3>
       </div>
 
       <div className="relative">
@@ -3722,7 +3435,12 @@ export default function GoodFilmApp() {
   const libraryOwnerId = useRef<string | null>(null);
 
   const [featured, setFeatured] = useState<MediaItem | null>(null);
+  // Tracks the Hero's currently-rotating item's accent color (reported via
+  // Hero's onThemeChange), so the wash below it shifts with the hero instead
+  // of staying frozen to whichever item loaded first.
+  const [heroWashColor, setHeroWashColor] = useState<string>(HERO_DEFAULT_THEME.bg1);
   const [trendingMovies, setTrendingMovies] = useState<MediaItem[]>([]);
+  const [trendingToday, setTrendingToday] = useState<MediaItem[]>([]);
   const [popularMovies, setPopularMovies] = useState<MediaItem[]>([]);
   const [fanFavorites, setFanFavorites] = useState<MediaItem[]>([]);
   const [popularSeries, setPopularSeries] = useState<MediaItem[]>([]);
@@ -3824,6 +3542,8 @@ export default function GoodFilmApp() {
 
   // ── Home: Tonight's Pick (one watchlist item surfaced for decision) ───────
   const [tonightPickIdx, setTonightPickIdx] = useState<number>(0);
+  const [trendingPeriod, setTrendingPeriod] = useState<"today" | "week">("today");
+  const [popularType, setPopularType] = useState<"movies" | "shows">("movies");
 
   const [homeError, setHomeError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
@@ -4018,11 +3738,12 @@ export default function GoodFilmApp() {
       tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_original_language: "tr", with_genres: 18, sort_by: "popularity.desc", page: 1 }),
       tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_keywords: "9715", sort_by: "popularity.desc", page: 1 }),
       tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_original_language: "es", sort_by: "popularity.desc", page: 1 }),
+      tmdbFetch<{ results: MediaItem[] }>("/trending/movie/day"),
     ])
       .then(([trending, movies, topMovies, tv, topTv, crime, drama, scifiFantasy, animation, comedy, latestMovieResults, latestTvResults, actionGenre, sciFiGenre, crimeThrillerGenre, romanceGenre, dramaSeriesGenre, actionAdventureGenre, mysteryGenre, awardWinningGenre,
         horrorGenre, comedyMovieGenre, docMovieGenre, familyMovieGenre, animMovieGenre, thrillerMovieGenre, historyMovieGenre, westernMovieGenre, musicMovieGenre, warMovieGenre, topRatedMovieGenre,
         realityTVGenre, docTVGenre, kidsTVGenre, warPoliticsTVGenre, familyTVGenre, talkTVGenre, netflixOriginalsGenre,
-        koreanDramaGenre, britishTVGenre, primeVideoGenre, hboGenre, romanceTVGenre, turkishTVGenre, superheroTVGenre, spanishTVGenre]) => {
+        koreanDramaGenre, britishTVGenre, primeVideoGenre, hboGenre, romanceTVGenre, turkishTVGenre, superheroTVGenre, spanishTVGenre, trendingDayGenre]) => {
         setTrendingMovies(uniqueMediaItems((trending.results || []).slice(0, 24), "movie").slice(0, 18));
         setPopularMovies(uniqueMediaItems((movies.results || []).slice(0, 24), "movie").slice(0, 18));
         setFanFavorites(uniqueMediaItems((topMovies.results || []).slice(0, 24), "movie").slice(0, 18));
@@ -4069,6 +3790,7 @@ export default function GoodFilmApp() {
         setTurkishTV(uniqueMediaItems((turkishTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
         setSuperheroTV(uniqueMediaItems((superheroTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
         setSpanishTV(uniqueMediaItems((spanishTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
+        setTrendingToday(uniqueMediaItems((trendingDayGenre.results || []).slice(0, 24), "movie").slice(0, 18));
         setFeatured((trending.results || [])[1] || (movies.results || [])[0] || null);
         setHomeError(null);
       })
@@ -5309,7 +5031,7 @@ export default function GoodFilmApp() {
   };
 
   return (
-    <AppShell>
+    <AppShell ambientColor={activeTab === "home" ? heroWashColor : null}>
       {/* ── Mobile Top Bar (phone only, replaces desktop header) ── */}
       <MobileTopBar
         activeTab={activeTab}
@@ -5389,7 +5111,7 @@ export default function GoodFilmApp() {
         onNavigateProfile={() => handleSetActiveTab("profile")}
       />
       {/* Extra bottom padding on mobile to clear the fixed bottom nav bar */}
-      <main className="px-3 pb-28 sm:px-5 sm:pb-16 lg:px-10 xl:px-14" style={{ scrollBehavior: "smooth" }}>
+      <main className="px-3 pb-28 sm:px-5 sm:pb-16 md:pt-20 lg:px-10 xl:px-14" style={{ scrollBehavior: "smooth" }}>
         {(() => {
           if (activeTab === "profile") {
             return (
@@ -5416,15 +5138,6 @@ export default function GoodFilmApp() {
           //  Identity: cinematic hero + curated smart rails (not exhaustive).
           // ══════════════════════════════════════════════════════════════════
           if (activeTab === "home") {
-            // Curated home rows: 8 rows max — cross-genre, high signal
-            const curatedHomeRows = homeRows.slice(0, 8);
-
-            // Tonight's Pick — surface one watchlist title at a time
-            const watchlistCandidates = library.watchlist.filter((i) => i.posterPath || i.backdropPath);
-            const tonightPick = watchlistCandidates.length > 0
-              ? watchlistCandidates[tonightPickIdx % watchlistCandidates.length]
-              : null;
-
             // ── Mobile Home: app-grade layout for phone screens ──────────────
             if (IS_MOBILE) {
               return (
@@ -5457,126 +5170,99 @@ export default function GoodFilmApp() {
               );
             }
 
+            // Color wash below the hero — a subtle, low-opacity continuation of the
+            // hero's own genre-themed color, fading to the page's normal dark bg,
+            // instead of an abrupt cut. Contained to a fixed-height layer behind the
+            // content so it can't visually overpower or bleed unpredictably. Tracks
+            // whichever item the Hero is currently rotating through (via
+            // onThemeChange) rather than a single frozen color.
+
             return (
               <>
                 {/* ── Full cinematic hero — breaks out of <main>'s max-w-[1400px] so it
                      spans the true viewport edge-to-edge on wide screens, not just the
                      content column's own padding ── */}
-                <div style={{ width: "100vw", marginLeft: "calc(50% - 50vw)", marginRight: "calc(50% - 50vw)" }}>
-                  <Hero items={trendingMovies} fallbackItem={featured} onOpen={openDetail} onToggleWatchlist={toggleWatchlist} />
+                <div style={{ width: "100vw", marginLeft: "calc(50% - 50vw)", marginRight: "calc(50% - 50vw)", marginTop: "-5rem" }}>
+                  <Hero items={trendingMovies} fallbackItem={featured} onOpen={openDetail} onToggleWatchlist={toggleWatchlist} watchlistKeys={watchlistKeys} onThemeChange={setHeroWashColor} />
                 </div>
 
-                <div className="mt-10 space-y-0">
-                  {homeError ? <EmptyState title="TMDB connection failed" body={homeError} /> : null}
+                <div className="relative flow-root">
+                  {/* flow-root: the rows div's own `mt-10` would otherwise
+                      margin-collapse straight through this wrapper and
+                      "leak" above it as a visible gap between the hero and
+                      the rows. The ambient tint itself now lives on
+                      AppShell's fixed background layer (see ambientColor
+                      prop) instead of a local div here — that approach hit
+                      a whole class of bugs (z-index stacking escape, a
+                      finite height that had to guess where to stop, an
+                      overflow-hidden clip seam) that a `fixed` layer sidesteps
+                      entirely by construction. */}
 
-                  {/* ── Tonight's Pick — decision helper ── */}
-                  {tonightPick && (
-                    <section className="mb-10">
-                      <div className="mb-4 flex items-center gap-3">
-                        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">Tonight's Pick</h3>
-                        <div className="h-px flex-1 bg-white/[0.05]" />
-                      </div>
-                      <div className="relative overflow-hidden rounded-[18px] border border-white/8 bg-[#0d0f14]">
-                        {/* Ambient backdrop */}
-                        {(tonightPick.backdropPath || tonightPick.posterPath) && (
-                          <img
-                            src={`${BACKDROP_BASE}${tonightPick.backdropPath || tonightPick.posterPath}`}
-                            className="absolute inset-0 h-full w-full object-cover opacity-25"
-                            style={{ filter: "blur(18px)", transform: "scale(1.12)" }}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-r from-[#07080d]/95 via-[#07080d]/75 to-transparent" aria-hidden="true" />
-                        <div className="relative z-10 flex items-center gap-4 p-5 sm:gap-6 sm:p-6">
-                          {/* Poster */}
-                          <div
-                            className="h-[90px] w-[62px] shrink-0 cursor-pointer overflow-hidden rounded-[10px] shadow-[0_8px_24px_rgba(0,0,0,0.5)] sm:h-[110px] sm:w-[76px]"
-                            onClick={() => openDetail(tonightPick, tonightPick.mediaType)}
-                          >
-                            {tonightPick.posterPath ? (
-                              <img src={`${POSTER_BASE}${tonightPick.posterPath}`} alt={tonightPick.title} className="h-full w-full object-cover" />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-white/5"><Film size={18} className="text-white/20" /></div>
-                            )}
-                          </div>
-                          {/* Info */}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#e8a020]/60">From your watchlist</p>
-                            <h4
-                              className="mt-1 cursor-pointer truncate text-[18px] font-black leading-tight tracking-[-0.03em] text-white sm:text-[20px]"
-                              onClick={() => openDetail(tonightPick, tonightPick.mediaType)}
-                            >
-                              {tonightPick.title}
-                            </h4>
-                            <p className="mt-0.5 text-[12px] text-white/35">
-                              {tonightPick.year && tonightPick.year !== "—" ? tonightPick.year : ""}
-                              {tonightPick.year && tonightPick.mediaType ? " · " : ""}
-                              {tonightPick.mediaType === "tv" ? "TV Show" : "Movie"}
-                              {tonightPick.rating && Number(tonightPick.rating) > 0
-                                ? ` · ★ ${Number(tonightPick.rating).toFixed(1)}`
-                                : ""}
-                            </p>
-                            {/* CTAs */}
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                              <button
-                                onClick={() => openDetail(tonightPick, tonightPick.mediaType)}
-                                className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-[#e8a020] px-4 text-[12px] font-black text-black shadow-[0_3px_14px_rgba(239,180,63,0.4)] transition hover:brightness-110 active:scale-[0.97]"
-                              >
-                                <Play size={12} fill="currentColor" /> Watch Now
-                              </button>
-                              <button
-                                onClick={() => setTonightPickIdx((i) => i + 1)}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/10 bg-white/[0.05] px-3.5 text-[12px] font-semibold text-white/65 transition hover:bg-white/[0.09] hover:text-white"
-                              >
-                                <RefreshCw size={11} /> Different Pick
-                              </button>
-                            </div>
-                          </div>
-                          {/* Watchlist count badge */}
-                          {watchlistCandidates.length > 1 && (
-                            <div className="hidden shrink-0 flex-col items-center sm:flex">
-                              <span className="text-[28px] font-black tabular-nums text-[#e8a020]">{watchlistCandidates.length}</span>
-                              <span className="text-[10px] font-semibold uppercase tracking-wide text-white/30">waiting</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </section>
-                  )}
+                  <div className="mt-10 space-y-0">
+                    {homeError ? <EmptyState title="TMDB connection failed" body={homeError} /> : null}
 
-                  {/* ── Continue Watching ── */}
-                  {continueWatchingItems.length ? (
-                    <ContentRow
-                      title="Continue Watching"
-                      items={continueWatchingItems}
-                      onOpen={(rowItem) => { if (rowItem.sourceItem) openDetail(rowItem.sourceItem, rowItem.mediaType); }}
-                      variant="continue"
-                      onRemoveContinue={(rowItem) => {
-                        setLibrary((prev) => {
-                          const nextWatching = { ...prev.watching };
-                          delete nextWatching[String(rowItem.id)];
-                          return { ...prev, watching: nextWatching };
-                        });
-                      }}
-                    />
-                  ) : null}
-
-                  {/* ── Because You Watched ── */}
-                  {becauseYouWatchedItems.length && becauseYouWatchedTitle ? (
-                    <ContentRow
-                      title={`Because You Watched "${becauseYouWatchedTitle}"`}
-                      items={becauseYouWatchedItems}
-                      onOpen={(rowItem) => { if (rowItem.sourceItem) openDetail(rowItem.sourceItem, rowItem.mediaType); }}
-                    />
-                  ) : null}
-
-                  {/* ── 8 curated discovery rails ── */}
-                  {curatedHomeRows.map((row) => (
+                    {/* ── Trending — Today / This Week ── */}
                     <Rail
-                      key={row.title}
-                      title={row.title}
-                      items={row.items}
-                      mediaType={row.mediaType}
+                      title="Trending"
+                      items={trendingPeriod === "today" ? trendingToday : trendingMovies}
+                      mediaType="movie"
+                      onOpen={openDetail}
+                      onToggleWatchlist={toggleWatchlist}
+                      onToggleWatched={toggleWatched}
+                      watchlistKeys={watchlistKeys}
+                      watchedKeys={watchedKeys}
+                      ratings={library.ratings}
+                      rightAccessory={
+                        <SegmentedToggle<"today" | "week">
+                          value={trendingPeriod}
+                          onChange={setTrendingPeriod}
+                          options={[{ key: "today", label: "Today" }, { key: "week", label: "This Week" }]}
+                        />
+                      }
+                    />
+
+                    {/* ── Popular — Movies / Shows ── */}
+                    <Rail
+                      title="Popular"
+                      items={popularType === "movies" ? popularMovies : popularSeries}
+                      mediaType={popularType === "movies" ? "movie" : "tv"}
+                      onOpen={openDetail}
+                      onToggleWatchlist={toggleWatchlist}
+                      onToggleWatched={toggleWatched}
+                      watchlistKeys={watchlistKeys}
+                      watchedKeys={watchedKeys}
+                      ratings={library.ratings}
+                      rightAccessory={
+                        <SegmentedToggle<"movies" | "shows">
+                          value={popularType}
+                          onChange={setPopularType}
+                          options={[{ key: "movies", label: "Movies" }, { key: "shows", label: "Shows" }]}
+                        />
+                      }
+                    />
+
+                    {/* ── Continue Watching ── */}
+                    {continueWatchingItems.length ? (
+                      <ContentRow
+                        title="Continue Watching"
+                        items={continueWatchingItems}
+                        onOpen={(rowItem) => { if (rowItem.sourceItem) openDetail(rowItem.sourceItem, rowItem.mediaType); }}
+                        variant="continue"
+                        onRemoveContinue={(rowItem) => {
+                          setLibrary((prev) => {
+                            const nextWatching = { ...prev.watching };
+                            delete nextWatching[String(rowItem.id)];
+                            return { ...prev, watching: nextWatching };
+                          });
+                        }}
+                      />
+                    ) : null}
+
+                    {/* ── Fan Favorites ── */}
+                    <Rail
+                      title="Fan Favorites"
+                      items={fanFavorites}
+                      mediaType="movie"
                       onOpen={openDetail}
                       onToggleWatchlist={toggleWatchlist}
                       onToggleWatched={toggleWatched}
@@ -5584,7 +5270,20 @@ export default function GoodFilmApp() {
                       watchedKeys={watchedKeys}
                       ratings={library.ratings}
                     />
-                  ))}
+
+                    {/* ── Top Rated TV ── */}
+                    <Rail
+                      title="Top Rated TV"
+                      items={topRatedTV}
+                      mediaType="tv"
+                      onOpen={openDetail}
+                      onToggleWatchlist={toggleWatchlist}
+                      onToggleWatched={toggleWatched}
+                      watchlistKeys={watchlistKeys}
+                      watchedKeys={watchedKeys}
+                      ratings={library.ratings}
+                    />
+                  </div>
                 </div>
               </>
             );
@@ -6001,16 +5700,15 @@ export default function GoodFilmApp() {
                   {tvWatchlist.length > 0 && (
                     <section className="mb-10">
                       <div className="mb-4 flex items-center gap-3">
-                        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">Start Watching</h3>
+                        <h3 className="font-display font-bold tracking-tight text-[20px] text-white/90 md:text-[24px]">Start Watching</h3>
                         <span className="rounded-full bg-[#e8a020]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#e8a020]">{tvWatchlist.length}</span>
-                        <div className="h-px flex-1 bg-white/5" />
                       </div>
                       <div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none]">
                         {tvWatchlist.map((show) => {
                           const k = keyFor(show);
                           return (
                             <div key={k} className="group relative w-[150px] shrink-0 cursor-pointer sm:w-[180px]">
-                              <div className="relative aspect-[2/3] overflow-hidden rounded-[12px] bg-white/[0.04]"
+                              <div className="relative aspect-[2/3] overflow-hidden rounded-[12px] bg-[#0d0f14]"
                                 onClick={() => openDetail(show, "tv")}>
                                 {show.posterPath ? (
                                   <img src={`${POSTER_BASE}${show.posterPath}`} alt={show.title}
@@ -6048,9 +5746,8 @@ export default function GoodFilmApp() {
                   {tvWaiting.length > 0 && (
                     <section className="mb-10">
                       <div className="mb-4 flex items-center gap-3">
-                        <h3 className="font-display italic text-[17px] text-white/65 md:text-[19px]">Waiting to Air</h3>
+                        <h3 className="font-display font-bold tracking-tight text-[20px] text-white/90 md:text-[24px]">Waiting to Air</h3>
                         <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-400">{tvWaiting.length}</span>
-                        <div className="h-px flex-1 bg-white/5" />
                       </div>
                       <div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none]">
                         {tvWaiting.map((show) => {
@@ -6058,7 +5755,7 @@ export default function GoodFilmApp() {
                           return (
                             <div key={k} className="group relative w-[130px] shrink-0 cursor-pointer sm:w-[155px]"
                               onClick={() => openDetail(show, "tv")}>
-                              <div className="relative aspect-[2/3] overflow-hidden rounded-[12px] ring-1 ring-inset ring-amber-500/28 bg-white/[0.04]">
+                              <div className="relative aspect-[2/3] overflow-hidden rounded-[12px] ring-1 ring-inset ring-amber-500/28 bg-[#0d0f14]">
                                 {show.posterPath ? (
                                   <img src={`${POSTER_BASE}${show.posterPath}`} alt={show.title}
                                     className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.05]" loading="lazy" />
@@ -6198,7 +5895,7 @@ export default function GoodFilmApp() {
                               const k = keyFor({ id: item.id, mediaType: type });
                               return (
                                 <div key={k} className="shrink-0 w-[110px] cursor-pointer group" onClick={() => openDetail(item, type)}>
-                                  <div className="relative aspect-[2/3] overflow-hidden rounded-[11px] bg-white/[0.04]">
+                                  <div className="relative aspect-[2/3] overflow-hidden rounded-[11px] bg-[#0d0f14]">
                                     {item.poster_path
                                       ? <img src={`${POSTER_BASE}${item.poster_path}`} alt={getTitle(item)} loading="lazy"
                                           className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.06]" />

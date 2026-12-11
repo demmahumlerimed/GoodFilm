@@ -335,7 +335,7 @@ export function PersonModal({
 
                             {/* Title + role */}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate font-display italic text-[14px] leading-snug text-[var(--gf-cream)] transition-colors duration-150 group-hover:text-white">
+                              <span className="block truncate font-display text-[14px] leading-snug text-[var(--gf-cream)] transition-colors duration-150 group-hover:text-white">
                                 {credit.title || credit.name}
                               </span>
                               {roleLabel && (

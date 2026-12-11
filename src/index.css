@@ -366,7 +366,7 @@ button, [role="button"] {
   .glow-purple {
     box-shadow: 0 0 24px var(--gf-amber-glow), 0 0 6px rgba(232, 160, 32, 0.08);
   }
-  .font-display { font-family: 'Cormorant Garamond', Georgia, serif; }
+  .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
   .font-body    { font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
-  .font-serif   { font-family: 'Cormorant Garamond', Georgia, serif; }
+  .font-serif   { font-family: 'Space Grotesk', system-ui, sans-serif; }
 }
