@@ -82,6 +82,7 @@ import { defaultLibrary, DEFAULT_PRIVACY } from "./types";
 // ── Utilities ─────────────────────────────────────────────────────────────────
 import { cn } from "./utils/cn";
 import { tr, loadLanguage } from "./utils/i18n";
+import { useMultiSearch } from "./hooks/useMultiSearch";
 import {
   getTitle, getYear, normalizeMedia, keyFor,
   uniqueMediaItems, uniqueRowDefinitions,
@@ -1448,7 +1449,7 @@ function SettingsPanel({
 }
 
 
-function TopPillNav({
+export function TopPillNav({
   activeTab,
   setActiveTab,
   search,
@@ -1491,6 +1492,18 @@ function TopPillNav({
   };
   const { notifications, unreadCount, markAllRead } = useNotifications(library);
   const [searchFilter, setSearchFilter] = useState<"all" | "movie" | "tv" | "anime">("all");
+  // Escape should close the overlay regardless of what currently has focus —
+  // binding it only to the search <input>'s own onKeyDown left it stuck open
+  // the moment focus moved to a filter chip or anywhere else.
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setIsSearchOpen(false); setSearch(""); setSearchFilter("all"); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSearchOpen]);
   const [showUserPopover, setShowUserPopover] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const popoverRef = React.useRef<HTMLDivElement>(null);
@@ -1836,8 +1849,18 @@ function TopPillNav({
               exit={IS_MOBILE ? { x: "100%" } : { opacity: 0, y: -20 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="flex flex-1 flex-col overflow-hidden bg-[#050505]"
+              className="relative flex flex-1 flex-col overflow-hidden bg-[#050505]"
             >
+              {!IS_MOBILE && (
+                <button
+                  onClick={() => { setIsSearchOpen(false); setSearch(""); setSearchFilter("all"); }}
+                  className="absolute right-6 top-6 z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
+                  aria-label="Close search"
+                >
+                  <X size={20} />
+                </button>
+              )}
+
               {/* ── Header: back (mobile) + centered pill input + filter chips ── */}
               <div
                 className={cn(
@@ -3385,7 +3408,7 @@ const PATH_TO_TAB: Partial<Record<string, Tab>> = {
   "/lists":     "lists",
   "/library":   "mylist",
 };
-const TAB_TO_PATH: Record<string, string> = {
+export const TAB_TO_PATH: Record<string, string> = {
   home:      "/",
   movies:    "/movies",
   series:    "/tv-shows",
@@ -3546,14 +3569,10 @@ export default function GoodFilmApp() {
   const [popularType, setPopularType] = useState<"movies" | "shows">("movies");
 
   const [homeError, setHomeError] = useState<string | null>(null);
-  const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const { results: searchResults, loading: searchLoading, error: searchError } = useMultiSearch(search);
   const [bulkLinking, setBulkLinking] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [repairProgress, setRepairProgress] = useState<{ done: number; total: number; fixed: number }>({ done: 0, total: 0, fixed: 0 });
-
-  const debouncedSearch = useDebouncedValue(search, 400);
 
   useEffect(() => {
     setLibrary(loadLibrary());
@@ -3880,74 +3899,6 @@ export default function GoodFilmApp() {
 
     return () => { cancelled = true; window.clearTimeout(timer); window.clearTimeout(timer2); };
   }, []);
-
-  useEffect(() => {
-    const q = debouncedSearch.trim();
-    if (!q) {
-      setSearchResults([]);
-      setSearchLoading(false);
-      setSearchError(null);
-      return;
-    }
-    setSearchLoading(true);
-
-    // Run TMDB multi-search + OMDB search in parallel
-    Promise.all([
-      tmdbFetch<{ results: MediaItem[] }>("/search/multi", { query: q, include_adult: "false" }),
-      omdbFetch({ s: q, type: "movie" }).catch(() => null),
-      omdbFetch({ s: q, type: "series" }).catch(() => null),
-    ])
-      .then(async ([tmdbRes, omdbMovies, omdbSeries]) => {
-        const tmdbResults = (tmdbRes.results || []).filter(
-          (x) => x.media_type === "movie" || x.media_type === "tv"
-        );
-
-        // Merge OMDB results: if OMDB has items not in TMDB top results, fetch them from TMDB by title
-        const omdbItems = [
-          ...((omdbMovies as any)?.Search || []),
-          ...((omdbSeries as any)?.Search || []),
-        ] as Array<{ Title: string; Year: string; imdbID: string; Type: string; Poster: string }>;
-
-        // Find OMDB titles not already in TMDB results (by title similarity)
-        const tmdbTitles = new Set(tmdbResults.map(r => getTitle(r).toLowerCase()));
-        const extraTitles = omdbItems
-          .filter(o => !tmdbTitles.has(o.Title.toLowerCase()))
-          .slice(0, 5);
-
-        let extras: MediaItem[] = [];
-        if (extraTitles.length > 0) {
-          const extraFetches = await Promise.allSettled(
-            extraTitles.map(o =>
-              tmdbFetch<{ results: MediaItem[] }>("/search/multi", {
-                query: o.Title,
-                year: o.Year?.slice(0, 4),
-                include_adult: "false",
-              }).then(r =>
-                (r.results || [])
-                  .filter(x => x.media_type === "movie" || x.media_type === "tv")
-                  .slice(0, 1)
-              ).catch(() => [])
-            )
-          );
-          extras = extraFetches
-            .filter((r): r is PromiseFulfilledResult<MediaItem[]> => r.status === "fulfilled")
-            .flatMap(r => r.value);
-        }
-
-        // Merge and dedupe by id
-        const seen = new Set<number>();
-        const merged = [...tmdbResults, ...extras].filter(item => {
-          if (seen.has(item.id)) return false;
-          seen.add(item.id);
-          return true;
-        });
-
-        setSearchResults(merged);
-        setSearchError(null);
-      })
-      .catch(() => setSearchError("Search request failed."))
-      .finally(() => setSearchLoading(false));
-  }, [debouncedSearch]);
 
   const watchlistKeys = useMemo(() => new Set(library.watchlist.map(keyFor)), [library.watchlist]);
   const watchedKeys = useMemo(() => new Set(library.watched.map(keyFor)), [library.watched]);

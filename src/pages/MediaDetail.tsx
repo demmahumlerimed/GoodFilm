@@ -1,18 +1,23 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate, useSearchParams, Link, NavLink } from "react-router-dom";
-import { Film, ArrowLeft, Star, Play, Plus, Eye, Home, Tv, Search, Check, BookmarkCheck, Heart, Sparkles, Bell, Rss, Shuffle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown, ThumbsDown, Download, Share2, PlayCircle } from "lucide-react";
+import { Film, ArrowLeft, Star, Play, Plus, Eye, Home, Tv, Search, Check, BookmarkCheck, Heart, Sparkles, Bell, Shuffle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown, ThumbsDown, Download, Share2, PlayCircle } from "lucide-react";
 import { fetchTmdbMedia, fetchOmdbSupplement, type EnrichedMedia } from "../services/mediaEnrichment";
 import { tmdbFetch } from "../services/tmdb";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
-import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
+import type { MediaItem, MediaType, LibraryItem, CloudUser, AuthMode, UserProfile, UserLibrary, Tab } from "../types";
+import { defaultLibrary } from "../types";
 import { SERVERS, type ServerKey } from "../constants/servers";
 import { firstHealthyServer, useServerHealth } from "../hooks/useServerHealth";
 import { useSubtitles } from "../hooks/useSubtitles";
+import { useMultiSearch } from "../hooks/useMultiSearch";
 import { AnimatePresence, motion } from "framer-motion";
 import { StreamLoader } from "../components/player/StreamLoader";
 import { FailoverToast } from "../components/player/FailoverToast";
-import { loadLibrary, saveLibrary } from "../utils/storage";
+import { AuthModal } from "../components/auth/AuthModal";
+import { loadLibrary, saveLibrary, loadUserProfile } from "../utils/storage";
+import { loadLanguage } from "../utils/i18n";
 import { keyFor } from "../utils/library";
+import { TopPillNav, TAB_TO_PATH } from "../App";
 import { supabase, uploadLibraryToCloud, getStoredSupabaseUser } from "../services/supabase";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -754,6 +759,39 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     return () => sub?.subscription.unsubscribe();
   }, []);
 
+  // ── Shared navbar (same TopPillNav as Home — one navbar site-wide) ────────
+  const [navSearch, setNavSearch] = useState("");
+  const { results: navSearchResults, loading: navSearchLoading, error: navSearchError } = useMultiSearch(navSearch);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [navLibrary, setNavLibrary] = useState<UserLibrary>(() => loadLibrary());
+  useEffect(() => {
+    const refresh = () => setNavLibrary(loadLibrary());
+    window.addEventListener("library-updated", refresh);
+    return () => window.removeEventListener("library-updated", refresh);
+  }, []);
+  useEffect(() => {
+    setUserProfile(cloudUser ? loadUserProfile(cloudUser.email) : null);
+  }, [cloudUser]);
+  const handleNavSetActiveTab = useCallback((tab: Tab) => {
+    navigate(TAB_TO_PATH[tab] ?? "/");
+  }, [navigate]);
+  const handleNavOpenProfile = useCallback((_view?: "profile" | "settings") => {
+    if (!cloudUser) { setAuthMode("login"); setAuthOpen(true); }
+    else navigate("/");
+  }, [cloudUser, navigate]);
+  const handleNavLogout = useCallback(() => {
+    if (cloudUser?.provider === "supabase" && supabase) supabase.auth.signOut();
+    setCloudUser(null);
+    setUserProfile(null);
+    const lib = defaultLibrary;
+    saveLibrary(lib);
+    setNavLibrary(lib);
+    window.dispatchEvent(new Event("library-updated"));
+    navigate("/");
+  }, [cloudUser, navigate]);
+
   // Library state
   const [isWatched, setIsWatched] = useState(false);
   const [isInWatchlist, setIsInWatchlist] = useState(false);
@@ -1014,7 +1052,11 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
   const title = data?.title || data?.name || "Unknown";
   const releaseDate = data?.release_date || data?.first_air_date;
-  const isUpcoming = mediaType === "movie" && !!data && data.status !== "Released";
+  // Go by the actual release date, not TMDB's `status` field alone — TMDB
+  // sometimes flips a movie's status to "Released" a few days early, which
+  // would hide the Remind Me button before the movie is actually out.
+  const isUpcoming = mediaType === "movie" && !!data &&
+    (!releaseDate || releaseDate > new Date().toISOString().slice(0, 10));
   const isOngoing = mediaType === "tv" && !!data && data.status !== "Ended" && data.status !== "Canceled";
   const runtime = data?.runtime ?? data?.episode_run_time?.[0];
   const posterUrl = data?.poster_path ? `${POSTER_BASE}${data.poster_path}` : null;
@@ -1022,6 +1064,9 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   const rating = data ? Math.round(data.vote_average * 10) / 10 : null;
   const studio = data?.production_companies?.[0]?.name;
   const isAiring = data?.status === "Returning Series" || data?.status === "In Production";
+  // Same override as isUpcoming — don't show a status label that contradicts
+  // the Remind Me button sitting right below it.
+  const displayStatus = isUpcoming ? "Upcoming" : data?.status;
 
   const director = enriched?.director ?? null;
   const directorId = enriched?.directorId ?? null;
@@ -1158,94 +1203,34 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
 
   return (
     <div className="min-h-screen text-[#f0f0f0] font-ui" style={{ background: "#000" }}>
-      {/* ── Nav — mirrors inline TopPillNav in App.tsx for visual consistency ── */}
-      <header
-        className="sticky top-0 z-[60] w-full bg-[#080604] hidden md:block"
-        style={{ isolation: "isolate" }}
-      >
-        {/* Bottom border line */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[rgba(245,239,225,0.06)]" />
-
-        <div className="relative flex items-center px-14 py-3.5 gap-6">
-
-          {/* ── LEFT: Logo wordmark ── */}
-          <Link to="/" className="shrink-0">
-            <span
-              className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
-            >
-              GOODFILM
-            </span>
-          </Link>
-
-          {/* ── RIGHT-PUSHED: Nav links ── */}
-          <nav className="hidden md:flex items-center gap-1 ml-auto">
-            {([
-              { label: "Home",     to: "/"         },
-              { label: "Movies",   to: "/movies"   },
-              { label: "TV Shows", to: "/tv-shows" },
-              { label: "Anime",    to: "/anime"    },
-              { label: "Schedule", to: "/schedule" },
-            ] as const).map(({ label, to }) => (
-              <NavLink
-                key={label}
-                to={to}
-                end
-                className={({ isActive }) =>
-                  `relative px-[18px] py-[9px] text-[14px] transition-colors ${
-                    isActive
-                      ? "text-[#f5efe1] font-semibold"
-                      : "text-[rgba(245,239,225,0.62)] font-medium hover:text-[#f5efe1]"
-                  }`
-                }
-              >
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-
-          {/* ── FAR RIGHT: Library + Search + Sign In ── */}
-          <div className="flex items-center gap-3 shrink-0">
-            {/* Library */}
-            <Link
-              to="/lists"
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1]"
-              aria-label="Library"
-            >
-              <Heart size={16} strokeWidth={1.8} />
-              <span>Library</span>
-            </Link>
-
-            {/* Search — navigates home and triggers overlay via URL param */}
-            <Link
-              to="/?search=open"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[rgba(245,239,225,0.75)] transition-colors duration-150 hover:text-[#f5efe1]"
-              aria-label="Search"
-            >
-              <Search size={18} strokeWidth={2} />
-            </Link>
-
-            {/* Sign In / Profile */}
-            {cloudUser ? (
-              <Link
-                to="/?tab=profile"
-                className="h-9 w-9 inline-flex items-center justify-center rounded-full bg-[#e8a020] text-[13px] font-bold text-[#0a0807] transition-colors hover:brightness-110 uppercase shrink-0"
-                aria-label="Profile"
-                title={cloudUser.email}
-              >
-                {cloudUser.email[0]}
-              </Link>
-            ) : (
-              <Link
-                to="/?tab=profile"
-                className="h-9 inline-flex items-center justify-center rounded-full bg-[#f5efe1] px-[22px] text-[14px] font-semibold text-[#0a0807] transition-colors hover:bg-white"
-                aria-label="Sign In"
-              >
-                Sign In
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
+      {/* ── Nav — the exact same TopPillNav component Home uses, not a copy ── */}
+      <TopPillNav
+        activeTab={"profile" as Tab}
+        setActiveTab={handleNavSetActiveTab}
+        search={navSearch}
+        setSearch={setNavSearch}
+        onOpenProfile={handleNavOpenProfile}
+        appLanguage={loadLanguage()}
+        searchResults={navSearchResults}
+        searchLoading={navSearchLoading}
+        searchError={navSearchError}
+        onOpenResult={(item, mt) => navigate(`/media/${mt}/${item.id}`)}
+        currentUser={cloudUser}
+        userProfile={userProfile}
+        library={navLibrary}
+        onLogout={handleNavLogout}
+      />
+      <AuthModal
+        open={authOpen}
+        mode={authMode}
+        setMode={setAuthMode}
+        onClose={() => setAuthOpen(false)}
+        onSuccess={(user, _mode, profile) => {
+          setCloudUser(user);
+          if (profile) setUserProfile(profile);
+          setAuthOpen(false);
+        }}
+      />
 
       {/* ── Loading ── */}
       {loading && (
@@ -1268,7 +1253,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
       )}
 
       {data && !loading && watchMode && (
-        <div className="px-6 md:px-12 lg:px-16 py-6">
+        <div className="px-6 md:px-12 lg:px-16 pb-6 pt-24">
           <button
             onClick={exitWatchMode}
             className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/50 transition-colors hover:text-white/80"
@@ -1593,10 +1578,10 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                         </span>
                         <span style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}>·</span>
                       </>
-                    ) : data.status ? (
+                    ) : displayStatus ? (
                       <>
-                        <span className="text-[12px] font-medium" style={{ color: "#555" }}>
-                          {data.status}
+                        <span className="text-[12px] font-medium" style={{ color: isUpcoming ? "#e8a020" : "#555" }}>
+                          {displayStatus}
                         </span>
                         <span style={{ color: "rgba(255,255,255,0.2)", fontSize: 10 }}>·</span>
                       </>
@@ -1675,15 +1660,17 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                 {/* ── Action buttons ── */}
                 <div className="flex flex-wrap items-center gap-3 pt-1">
 
-                  {/* Watch Now — primary amber fill */}
-                  <button
-                    onClick={handleWatchNow}
-                    className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-bold transition-all hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]"
-                    style={{ background: "#e8a020", color: "#000" }}
-                  >
-                    <Play size={13} fill="currentColor" strokeWidth={0} />
-                    Watch Now
-                  </button>
+                  {/* Watch Now — primary amber fill; hidden until the movie actually releases */}
+                  {!isUpcoming && (
+                    <button
+                      onClick={handleWatchNow}
+                      className="inline-flex items-center gap-2 rounded-lg px-5 py-[11px] text-[13px] font-bold transition-all hover:brightness-110 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:ring-[#e8a020]"
+                      style={{ background: "#e8a020", color: "#000" }}
+                    >
+                      <Play size={13} fill="currentColor" strokeWidth={0} />
+                      Watch Now
+                    </button>
+                  )}
 
                   {/* Remind Me — unreleased movies only */}
                   {isUpcoming && (
@@ -1712,7 +1699,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                           : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.5)", border: "0.75px solid rgba(255,255,255,0.08)" }
                       }
                     >
-                      <Rss size={13} strokeWidth={isFollowing ? 2 : 1.5} />
+                      <Bell size={13} fill={isFollowing ? "currentColor" : "none"} strokeWidth={isFollowing ? 0 : 1.5} />
                       {isFollowing ? "Following" : "Follow"}
                     </button>
                   )}
