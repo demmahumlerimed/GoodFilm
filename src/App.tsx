@@ -83,6 +83,7 @@ import { defaultLibrary, DEFAULT_PRIVACY } from "./types";
 import { cn } from "./utils/cn";
 import { tr, loadLanguage } from "./utils/i18n";
 import { useMultiSearch } from "./hooks/useMultiSearch";
+import { BrowsePage } from "./components/browse/BrowsePage";
 import {
   getTitle, getYear, normalizeMedia, keyFor,
   uniqueMediaItems, uniqueRowDefinitions,
@@ -1166,7 +1167,7 @@ function GoodFilmFooter() {
   };
 
   return (
-    <footer className="relative mt-16 border-t border-white/6 bg-[#07080d]">
+    <footer className="relative pt-16 border-t border-white/6">
       {/* Top glow line */}
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#e8a020]/30 to-transparent" />
       {/* Radial glow */}
@@ -1180,11 +1181,11 @@ function GoodFilmFooter() {
             initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
             className="col-span-2 md:col-span-1">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8a020]">
-                <Film size={14} className="text-black" />
-              </div>
-              <span className="text-[16px] font-black tracking-[-0.03em] text-white">GoodFilm</span>
+            <div className="flex items-center gap-2 mb-4">
+              <img src="/app-icon.png" alt="" className="h-[26px] w-[26px] shrink-0 rounded-[6px]" />
+              <span className="text-[16px] font-black tracking-[-0.03em] text-white">
+                Goodfilm
+              </span>
             </div>
             <p className="text-[12px] leading-[1.8] text-white/35 max-w-[200px]">
               Track what you watch. Discover what's next.
@@ -1611,9 +1612,10 @@ export function TopPillNav({
             <motion.button
               whileTap={{ scale: 0.97 }}
               onClick={() => { setActiveTab("home"); setIsSearchOpen(false); setSearch(""); setMobileMenuOpen(false); }}
-              className="shrink-0 rounded-full px-4 py-2 backdrop-saturate-[1.4]"
+              className="shrink-0 flex items-center gap-2 rounded-full px-4 py-2 backdrop-saturate-[1.4]"
               style={{ backgroundColor: "rgba(16,16,18,0.5)", backdropFilter: "blur(20px)" }}
             >
+              <img src="/app-icon.png" alt="" className="h-[26px] w-[26px] shrink-0 rounded-[6px]" />
               <span
                 className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
               >
@@ -5246,302 +5248,16 @@ export default function GoodFilmApp() {
           //  Identity: compact ambient header + sticky filters + large grid.
           // ══════════════════════════════════════════════════════════════════
           if (activeTab === "movies") {
-            // Genre catalogue for filter chips
-            const MOVIE_GENRE_CHIPS = [
-              { key: "all",        label: "All Films" },
-              { key: "action",     label: "Action" },
-              { key: "scifi",      label: "Sci-Fi" },
-              { key: "horror",     label: "Horror" },
-              { key: "comedy",     label: "Comedy" },
-              { key: "thriller",   label: "Thriller" },
-              { key: "crime",      label: "Crime" },
-              { key: "romance",    label: "Romance" },
-              { key: "animation",  label: "Animation" },
-              { key: "drama",      label: "Drama" },
-              { key: "documentary",label: "Documentary" },
-              { key: "family",     label: "Family" },
-              { key: "history",    label: "History" },
-              { key: "western",    label: "Western" },
-            ] as const;
-
-            // Map filter key → movie array
-            // When a specific genre is selected, prefer the on-demand 3-page fetch (50+ titles)
-            const genrePoolMap: Record<string, MediaItem[]> = {
-              all:         [...popularMovies, ...trendingMovies, ...latestMovies, ...fanFavorites],
-              action:      moviesGenre === "action"      && moviesGenrePool.length ? moviesGenrePool : actionMovies,
-              scifi:       moviesGenre === "scifi"       && moviesGenrePool.length ? moviesGenrePool : sciFiMovies,
-              horror:      moviesGenre === "horror"      && moviesGenrePool.length ? moviesGenrePool : horrorMovies,
-              comedy:      moviesGenre === "comedy"      && moviesGenrePool.length ? moviesGenrePool : comedyMovies,
-              thriller:    moviesGenre === "thriller"    && moviesGenrePool.length ? moviesGenrePool : thrillerMovies,
-              crime:       moviesGenre === "crime"       && moviesGenrePool.length ? moviesGenrePool : crimeThrillers,
-              romance:     moviesGenre === "romance"     && moviesGenrePool.length ? moviesGenrePool : romanceMovies,
-              animation:   moviesGenre === "animation"   && moviesGenrePool.length ? moviesGenrePool : animationMovies,
-              drama:       moviesGenre === "drama"       && moviesGenrePool.length ? moviesGenrePool : [...fanFavorites, ...topRatedMovies],
-              documentary: moviesGenre === "documentary" && moviesGenrePool.length ? moviesGenrePool : documentaryMovies,
-              family:      moviesGenre === "family"      && moviesGenrePool.length ? moviesGenrePool : familyMovies,
-              history:     moviesGenre === "history"     && moviesGenrePool.length ? moviesGenrePool : historyMovies,
-              western:     moviesGenre === "western"     && moviesGenrePool.length ? moviesGenrePool : westernMovies,
-            };
-
-            // Sort pool
-            let browsePool = [...(genrePoolMap[moviesGenre] || popularMovies)];
-            // De-dupe by id
-            const seenIds = new Set<number>();
-            browsePool = browsePool.filter((i) => { if (seenIds.has(i.id)) return false; seenIds.add(i.id); return true; });
-
-            // Apply sort
-            if (moviesSort === "latest") browsePool.sort((a, b) => (b.release_date || "").localeCompare(a.release_date || ""));
-            else if (moviesSort === "toprated") browsePool.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
-            else if (moviesSort === "trending") browsePool = trendingMovies.filter((m) => !moviesSearch || getTitle(m).toLowerCase().includes(moviesSearch.toLowerCase()));
-
-            // Apply search filter
-            const moviesFiltered = moviesSearch.trim()
-              ? browsePool.filter((m) => getTitle(m).toLowerCase().includes(moviesSearch.toLowerCase()))
-              : browsePool;
-
-            // Ambient backdrop — pick first item with backdrop
-            const ambientItem = browsePool.find((m) => m.backdrop_path);
-
             return (
-              <>
-                {/* ── Compact editorial header — ambient, not cinematic hero ── */}
-                <div className="relative -mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14 overflow-hidden">
-                  {/* Ambient backdrop blur */}
-                  {ambientItem?.backdrop_path && (
-                    <img
-                      src={`${BACKDROP_BASE}${ambientItem.backdrop_path}`}
-                      className="absolute inset-0 h-full w-full object-cover object-center opacity-20"
-                      style={{ filter: "blur(32px)", transform: "scale(1.1)" }}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-b from-[#07080d]/60 via-[#07080d]/80 to-[#07080d]" aria-hidden="true" />
-                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(239,180,63,0.06),transparent_70%)]" aria-hidden="true" />
-
-                  {/* Header content */}
-                  <div className="relative z-10 px-3 sm:px-5 lg:px-10 xl:px-14 pt-4 sm:pt-8 pb-4">
-                    <div className="flex items-end gap-4">
-                      <div>
-                        <h1 className="text-[22px] font-black tracking-[-0.04em] text-white sm:text-[30px] lg:text-[36px]">Films</h1>
-                        <p className="mt-1 text-[12px] text-white/35 tracking-wide">
-                          {moviesFiltered.length > 0
-                            ? `${moviesFiltered.length} title${moviesFiltered.length !== 1 ? "s" : ""}${moviesSearch ? ` matching "${moviesSearch}"` : moviesGenre !== "all" ? ` in ${MOVIE_GENRE_CHIPS.find(c => c.key === moviesGenre)?.label || moviesGenre}` : ""}`
-                            : "Explore the full catalogue"}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* ── Sticky search + sort bar ── */}
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      {/* Search */}
-                      <div className="relative flex-1 min-w-[160px] max-w-[280px]">
-                        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/30" />
-                        <input
-                          value={moviesSearch}
-                          onChange={(e) => setMoviesSearch(e.target.value)}
-                          placeholder="Search films…"
-                          className="h-8 w-full rounded-[9px] border border-white/8 bg-white/[0.05] pl-8 pr-8 text-[12px] text-white placeholder-white/22 outline-none transition focus:border-white/18 focus:bg-white/[0.08]"
-                        />
-                        {moviesSearch && (
-                          <button onClick={() => setMoviesSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60">
-                            <X size={11} />
-                          </button>
-                        )}
-                      </div>
-                      {/* Sort */}
-                      <div className="flex shrink-0 overflow-hidden rounded-[9px] border border-white/8 bg-white/[0.02]">
-                        {([["popular","Popular"],["latest","Latest"],["toprated","Top Rated"],["trending","Trending"]] as const).map(([key, label]) => (
-                          <button
-                            key={key}
-                            onClick={() => setMoviesSort(key)}
-                            className={cn(
-                              "px-3 py-1.5 text-[11px] font-medium transition",
-                              moviesSort === key ? "bg-white/12 text-white" : "text-white/38 hover:text-white/65"
-                            )}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      {/* View toggle */}
-                      <div className="flex shrink-0 overflow-hidden rounded-[9px] border border-white/8 bg-white/[0.02]">
-                        {([["grid","⊞"],["list","≡"]] as const).map(([mode, icon]) => (
-                          <button
-                            key={mode}
-                            onClick={() => setMoviesView(mode)}
-                            className={cn(
-                              "px-2.5 py-1.5 text-[13px] transition",
-                              moviesView === mode ? "bg-white/12 text-white" : "text-white/35 hover:text-white/65"
-                            )}
-                          >
-                            {icon}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* ── Genre chips ── */}
-                    <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-                      {MOVIE_GENRE_CHIPS.map(({ key, label }) => (
-                        <button
-                          key={key}
-                          onClick={() => setMoviesGenre(key)}
-                          className={cn(
-                            "shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition",
-                            moviesGenre === key
-                              ? "bg-[#e8a020] text-black shadow-[0_2px_10px_rgba(239,180,63,0.3)]"
-                              : "border border-white/8 bg-white/[0.04] text-white/50 hover:border-white/15 hover:bg-white/[0.08] hover:text-white"
-                          )}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── Browse grid ── */}
-                <div className="mt-6">
-                  {moviesFiltered.length === 0 ? (
-                    <EmptyState title="No films found" body={moviesSearch ? `Try a different search term` : "Check back soon"} />
-                  ) : moviesView === "grid" ? (
-                    <div
-                      className="grid gap-2.5"
-                      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(155px, 1fr))", gridAutoFlow: "dense" }}
-                    >
-                      {moviesFiltered.slice(0, IS_MOBILE ? 20 : 60).map((item, idx) => {
-                        const type: MediaType = "movie";
-                        const k = keyFor({ id: item.id, mediaType: type });
-                        const isFeatured = !IS_MOBILE && idx % 5 === 4 && Boolean(item.backdrop_path);
-                        const imgSrc = isFeatured && item.backdrop_path
-                          ? `${BACKDROP_BASE}${item.backdrop_path}`
-                          : item.poster_path ? `${POSTER_BASE}${item.poster_path}` : null;
-                        return (
-                          <div
-                            key={k}
-                            className={cn(
-                              "group relative cursor-pointer overflow-hidden rounded-[12px] bg-white/[0.04]",
-                              isFeatured ? "col-span-2 aspect-[16/9]" : "aspect-[2/3]"
-                            )}
-                            onClick={() => openDetail(item, type)}
-                          >
-                            {imgSrc ? (
-                              <img src={imgSrc} alt={getTitle(item)} loading="lazy"
-                                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.06]" />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-white/[0.03]">
-                                <Film size={26} className="text-white/12" />
-                              </div>
-                            )}
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent px-2 pb-2.5 pt-10">
-                              <p className="text-[11px] font-semibold text-white line-clamp-2">{getTitle(item)}</p>
-                              <div className="mt-[3px] flex items-center gap-1">
-                                {item.release_date && <span className="text-[11px] text-white/32">{item.release_date.slice(0, 4)}</span>}
-                                {item.vote_average != null && item.vote_average > 0 && (
-                                  <><span className="text-[11px] text-white/18">·</span>
-                                  <span className="text-[11px] font-semibold text-[#e8a020]">★ {Number(item.vote_average).toFixed(1)}</span></>
-                                )}
-                              </div>
-                            </div>
-                            {watchlistKeys.has(k) && (
-                              <div className="absolute left-1.5 top-1.5">
-                                <span className="inline-flex items-center gap-[3px] rounded-full bg-[#e8a020]/22 px-[5px] py-[3px] text-[11px] font-semibold text-[#e8a020]">
-                                  <Bookmark size={6} fill="currentColor" />
-                                </span>
-                              </div>
-                            )}
-                            {watchedKeys.has(k) && (
-                              <div className="absolute right-1.5 top-1.5">
-                                <span className="inline-flex items-center rounded-full bg-white/14 px-[5px] py-[3px] text-[11px] font-semibold text-white/50">
-                                  <Check size={6} />
-                                </span>
-                              </div>
-                            )}
-                            {/* Quick actions overlay */}
-                            <div
-                              className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/78 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button onClick={() => openDetail(item, type)}
-                                className="w-[112px] rounded-[8px] bg-[#e8a020] py-1.5 text-[11px] font-bold text-black transition hover:brightness-110">
-                                Open Details
-                              </button>
-                              <button onClick={() => toggleWatchlist(item, type)}
-                                className={cn("w-[112px] rounded-[8px] py-1.5 text-[11px] font-semibold transition",
-                                  watchlistKeys.has(k)
-                                    ? "bg-[#e8a020]/20 text-[#e8a020] border border-[#e8a020]/40"
-                                    : "border border-[#e8a020]/30 bg-[#e8a020]/10 text-[#e8a020] hover:bg-[#e8a020]/20")}>
-                                {watchlistKeys.has(k) ? "✓ In Watchlist" : "+ Watchlist"}
-                              </button>
-                              <button onClick={() => toggleWatched(item, type)}
-                                className={cn("w-[112px] rounded-[8px] py-1.5 text-[11px] font-semibold transition",
-                                  watchedKeys.has(k)
-                                    ? "bg-emerald-600 text-white"
-                                    : "bg-emerald-600 text-white hover:bg-emerald-500")}>
-                                {watchedKeys.has(k) ? "✓ Watched" : "Mark Watched"}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    /* List view */
-                    <div className="space-y-0">
-                      {moviesFiltered.slice(0, IS_MOBILE ? 20 : 60).map((item) => {
-                        const type: MediaType = "movie";
-                        const k = keyFor({ id: item.id, mediaType: type });
-                        return (
-                          <div key={k} className="group flex items-center gap-3 rounded-[10px] px-3 py-2 transition hover:bg-white/[0.04] cursor-pointer" onClick={() => openDetail(item, type)}>
-                            <div className="h-[58px] w-[40px] shrink-0 overflow-hidden rounded-[7px] bg-white/[0.06]">
-                              {item.poster_path
-                                ? <img src={`${POSTER_BASE}${item.poster_path}`} alt={getTitle(item)} className="h-full w-full object-cover" loading="lazy" />
-                                : <div className="flex h-full w-full items-center justify-center"><Film size={13} className="text-white/18" /></div>}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13px] font-semibold text-white">{getTitle(item)}</p>
-                              <div className="mt-[3px] flex items-center gap-1.5 text-[10px] text-white/32">
-                                {item.release_date && <span>{item.release_date.slice(0, 4)}</span>}
-                                {item.vote_average != null && item.vote_average > 0 && (
-                                  <><span className="text-white/18">·</span>
-                                  <span className="text-[#e8a020] font-semibold">★ {Number(item.vote_average).toFixed(1)}</span></>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
-                              <button onClick={() => toggleWatchlist(item, type)}
-                                className={cn("flex h-7 w-7 items-center justify-center rounded-full transition",
-                                  watchlistKeys.has(k) ? "bg-[#e8a020]/25 text-[#e8a020]" : "bg-[#e8a020]/15 text-[#e8a020] hover:bg-[#e8a020]/25")}>
-                                <Bookmark size={11} />
-                              </button>
-                              <button onClick={() => toggleWatched(item, type)}
-                                className={cn("flex h-7 w-7 items-center justify-center rounded-full transition",
-                                  watchedKeys.has(k) ? "bg-emerald-600 text-white" : "bg-emerald-600/70 text-white hover:bg-emerald-600")}>
-                                <Check size={11} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Discovery rails at bottom — for context when browsing */}
-                  {moviesGenre === "all" && !moviesSearch && (
-                    <div className="mt-12">
-                      <div className="mb-6 flex items-center gap-3">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/25">Browse by category</span>
-                        <div className="h-px flex-1 bg-white/[0.04]" />
-                      </div>
-                      {movieRows.slice(5).map((row) => (
-                        <Rail key={row.title} title={row.title} items={row.items} mediaType={row.mediaType}
-                          onOpen={openDetail} onToggleWatchlist={toggleWatchlist} onToggleWatched={toggleWatched}
-                          watchlistKeys={watchlistKeys} watchedKeys={watchedKeys} ratings={library.ratings} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
+              <BrowsePage
+                mediaType="movie"
+                title="Movies"
+                onOpen={openDetail}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleWatched={toggleWatched}
+                watchlistKeys={watchlistKeys}
+                watchedKeys={watchedKeys}
+              />
             );
           }
 
@@ -5551,230 +5267,16 @@ export default function GoodFilmApp() {
           //  Identity: progress-first header, watching dashboard, then discovery.
           // ══════════════════════════════════════════════════════════════════
           if (activeTab === "series") {
-            // TV shows in user's library by status
-            const tvWatching  = (library.watchingItems || []).filter((i) => i.mediaType === "tv");
-            const tvWatchlist = library.watchlist.filter((i) => i.mediaType === "tv");
-            const tvWaiting   = (library.waitingItems || []).filter((i) => i.mediaType === "tv");
-            const tvWatched   = library.watched.filter((i) => i.mediaType === "tv");
-            const tvTotal     = tvWatching.length + tvWatchlist.length + tvWaiting.length + tvWatched.length;
-
-            // Genre discovery filter
-            const TV_GENRE_CHIPS = [
-              { key: "all",    label: "All Shows" },
-              { key: "drama",  label: "Drama" },
-              { key: "crime",  label: "Crime" },
-              { key: "scifi",  label: "Sci-Fi & Fantasy" },
-              { key: "comedy", label: "Comedy" },
-              { key: "mystery",label: "Mystery" },
-              { key: "action", label: "Action" },
-              { key: "animation", label: "Animation" },
-              { key: "reality", label: "Reality" },
-              { key: "documentary", label: "Documentary" },
-            ] as const;
-
             return (
-              <>
-                {/* ── TV Tracker header — progress-first, not cinematic hero ── */}
-                <div className="relative -mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14 overflow-hidden">
-                  {/* Layered series backdrop — collage blur of watching items */}
-                  {continueWatchingItems.slice(0, 3).map((ci, i) => ci.image && (
-                    <img
-                      key={i}
-                      src={`${BACKDROP_BASE}${ci.image}`}
-                      className="absolute inset-0 h-full w-full object-cover"
-                      style={{
-                        opacity: 0.08 - i * 0.025,
-                        filter: "blur(28px)",
-                        transform: `scale(1.15) translateX(${i * 10}%)`,
-                      }}
-                      aria-hidden="true"
-                    />
-                  ))}
-                  <div className="absolute inset-0 bg-[#07080d]/85" aria-hidden="true" />
-                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_60%_at_10%_50%,rgba(56,189,248,0.06),transparent_65%)]" aria-hidden="true" />
-                  <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#07080d] to-transparent" aria-hidden="true" />
-
-                  <div className="relative z-10 px-3 sm:px-5 lg:px-10 xl:px-14 pt-4 sm:pt-8 pb-6">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
-                      {/* Title + stats */}
-                      <div>
-                        <h1 className="text-[22px] font-black tracking-[-0.04em] text-white sm:text-[30px] lg:text-[36px]">TV Shows</h1>
-                        <p className="mt-1.5 text-[12px] text-white/38 tracking-wide">
-                          {[
-                            tvWatching.length > 0  && `${tvWatching.length} watching`,
-                            tvWatchlist.length > 0 && `${tvWatchlist.length} queued`,
-                            tvWatched.length > 0   && `${tvWatched.length} finished`,
-                          ].filter(Boolean).join("  ·  ") || "Track your series progress"}
-                        </p>
-                      </div>
-                      {/* Progress ring — total tracked */}
-                      {tvTotal > 0 && (
-                        <div className="flex items-center gap-3 rounded-[12px] border border-sky-500/15 bg-sky-500/8 px-4 py-2.5">
-                          <div className="text-center">
-                            <span className="block text-[22px] font-black tabular-nums text-sky-400">{tvTotal}</span>
-                            <span className="block text-[11px] font-semibold uppercase tracking-wide text-sky-400/50">tracked</span>
-                          </div>
-                          {tvWatching.length > 0 && (
-                            <div className="h-8 w-px bg-white/8" />
-                          )}
-                          {tvWatching.length > 0 && (
-                            <div className="text-center">
-                              <span className="block text-[22px] font-black tabular-nums text-cyan-400">{tvWatching.length}</span>
-                              <span className="block text-[11px] font-semibold uppercase tracking-wide text-cyan-400/50">in progress</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-2">
-                  {/* ── Continue Watching — top priority ── */}
-                  {continueWatchingItems.length > 0 && (
-                    <ContentRow
-                      title="Continue Watching"
-                      items={continueWatchingItems}
-                      onOpen={(rowItem) => { if (rowItem.sourceItem) openDetail(rowItem.sourceItem, rowItem.mediaType); }}
-                      variant="continue"
-                      onRemoveContinue={(rowItem) => {
-                        setLibrary((prev) => {
-                          const nextWatching = { ...prev.watching };
-                          delete nextWatching[String(rowItem.id)];
-                          return { ...prev, watching: nextWatching };
-                        });
-                      }}
-                    />
-                  )}
-
-                  {/* ── Up Next: TV shows in watchlist — start something new ── */}
-                  {tvWatchlist.length > 0 && (
-                    <section className="mb-10">
-                      <div className="mb-4 flex items-center gap-3">
-                        <h3 className="font-display font-bold tracking-tight text-[20px] text-white/90 md:text-[24px]">Start Watching</h3>
-                        <span className="rounded-full bg-[#e8a020]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#e8a020]">{tvWatchlist.length}</span>
-                      </div>
-                      <div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none]">
-                        {tvWatchlist.map((show) => {
-                          const k = keyFor(show);
-                          return (
-                            <div key={k} className="group relative w-[150px] shrink-0 cursor-pointer sm:w-[180px]">
-                              <div className="relative aspect-[2/3] overflow-hidden rounded-[12px] bg-[#0d0f14]"
-                                onClick={() => openDetail(show, "tv")}>
-                                {show.posterPath ? (
-                                  <img src={`${POSTER_BASE}${show.posterPath}`} alt={show.title}
-                                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.05]" loading="lazy" />
-                                ) : (
-                                  <div className="flex h-full w-full items-center justify-center bg-white/[0.03]">
-                                    <Tv size={22} className="text-white/15" />
-                                  </div>
-                                )}
-                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent px-2 pb-2.5 pt-10">
-                                  <p className="text-[11px] font-semibold text-white line-clamp-2">{show.title}</p>
-                                  {show.year && show.year !== "—" && <p className="text-[11px] text-white/32 mt-0.5">{show.year}</p>}
-                                </div>
-                                <div className="absolute left-1.5 top-1.5">
-                                  <span className="inline-flex items-center gap-[3px] rounded-full bg-[#e8a020]/22 px-[5px] py-[3px] text-[11px] font-semibold text-[#e8a020]">
-                                    <Bookmark size={6} fill="currentColor" />
-                                  </span>
-                                </div>
-                              </div>
-                              {/* Quick start CTA */}
-                              <button
-                                onClick={() => addToWatching(show, "tv")}
-                                className="mt-1.5 w-full rounded-[8px] border border-cyan-500/25 bg-cyan-500/10 py-1.5 text-[11px] font-semibold text-cyan-400 transition hover:bg-cyan-500/20 active:scale-[0.97]"
-                              >
-                                ▶ Start Watching
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
-
-                  {/* ── Waiting (upcoming shows) ── */}
-                  {tvWaiting.length > 0 && (
-                    <section className="mb-10">
-                      <div className="mb-4 flex items-center gap-3">
-                        <h3 className="font-display font-bold tracking-tight text-[20px] text-white/90 md:text-[24px]">Waiting to Air</h3>
-                        <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-400">{tvWaiting.length}</span>
-                      </div>
-                      <div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none]">
-                        {tvWaiting.map((show) => {
-                          const k = keyFor(show);
-                          return (
-                            <div key={k} className="group relative w-[130px] shrink-0 cursor-pointer sm:w-[155px]"
-                              onClick={() => openDetail(show, "tv")}>
-                              <div className="relative aspect-[2/3] overflow-hidden rounded-[12px] ring-1 ring-inset ring-amber-500/28 bg-[#0d0f14]">
-                                {show.posterPath ? (
-                                  <img src={`${POSTER_BASE}${show.posterPath}`} alt={show.title}
-                                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.05]" loading="lazy" />
-                                ) : (
-                                  <div className="flex h-full w-full items-center justify-center bg-white/[0.03]">
-                                    <Tv size={20} className="text-white/15" />
-                                  </div>
-                                )}
-                                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent px-2 pb-2.5 pt-8">
-                                  <p className="text-[10px] font-semibold text-white line-clamp-2">{show.title}</p>
-                                </div>
-                                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400/55 to-transparent" />
-                                <div className="absolute left-1.5 top-1.5">
-                                  <span className="inline-flex items-center gap-[3px] rounded-full bg-amber-500/22 px-[5px] py-[3px] text-[11px] font-semibold text-amber-400">
-                                    <Clock size={6} />
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
-
-                  {/* ── Discovery: genre-filtered rails ── */}
-                  <div className="mt-2">
-                    {/* Genre chips for discovery */}
-                    <div className="mb-6 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-                      {TV_GENRE_CHIPS.map(({ key, label }) => (
-                        <button
-                          key={key}
-                          onClick={() => setTvDiscoveryGenre(key)}
-                          className={cn(
-                            "shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition",
-                            tvDiscoveryGenre === key
-                              ? "bg-sky-500/20 text-sky-300 border border-sky-500/30 shadow-[0_0_12px_rgba(56,189,248,0.15)]"
-                              : "border border-white/8 bg-white/[0.03] text-white/45 hover:border-white/15 hover:text-white/70"
-                          )}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Show genre-filtered rows or all rows */}
-                    {(tvDiscoveryGenre === "all" ? seriesRows : seriesRows.filter((row) => {
-                      const rowLower = row.title.toLowerCase();
-                      const gMap: Record<string, string[]> = {
-                        drama:       ["drama"],
-                        crime:       ["crime"],
-                        scifi:       ["sci-fi", "fantasy"],
-                        comedy:      ["comedy"],
-                        mystery:     ["mystery"],
-                        action:      ["action", "adventure"],
-                        animation:   ["animation"],
-                        reality:     ["reality"],
-                        documentary: ["documentary"],
-                      };
-                      return (gMap[tvDiscoveryGenre] || []).some((kw) => rowLower.includes(kw));
-                    })).map((row) => (
-                      <Rail key={row.title} title={row.title} items={row.items} mediaType={row.mediaType}
-                        onOpen={openDetail} onToggleWatchlist={toggleWatchlist} onToggleWatched={toggleWatched}
-                        watchlistKeys={watchlistKeys} watchedKeys={watchedKeys} ratings={library.ratings} />
-                    ))}
-                  </div>
-                </div>
-              </>
+              <BrowsePage
+                mediaType="tv"
+                title="Series"
+                onOpen={openDetail}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleWatched={toggleWatched}
+                watchlistKeys={watchlistKeys}
+                watchedKeys={watchedKeys}
+              />
             );
           }
 

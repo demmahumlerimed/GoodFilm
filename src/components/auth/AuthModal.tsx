@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Eye, EyeOff, Film, Lock, LogIn, Mail, RefreshCw, User, X } from "lucide-react";
+import { Eye, EyeOff, Lock, LogIn, Mail, RefreshCw, User, X } from "lucide-react";
 import { validatePasswordStrength, normalizeAuthErrorMessage, buildDefaultProfile } from "../../utils/auth";
 import { loadUserProfile, saveUserProfile } from "../../utils/storage";
 import { supabase } from "../../services/supabase";
@@ -146,11 +146,11 @@ export function AuthModal({
             {/* LEFT: Form panel */}
             <div className="flex w-full flex-col justify-center bg-[#0c0d14] px-5 py-8 sm:px-8 md:w-[420px] md:shrink-0 md:px-10">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-8">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e8a020]">
-                    <Film size={14} className="text-black" />
-                  </div>
-                  <span className="text-[15px] font-black tracking-[-0.02em] text-white">GoodFilm</span>
+                <div className="flex items-center gap-2">
+                  <img src="/app-icon.png" alt="" className="h-[24px] w-[24px] shrink-0 rounded-[6px]" />
+                  <span className="text-[15px] font-black tracking-[-0.02em] text-white">
+                    Goodfilm
+                  </span>
                 </div>
                 <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/8 text-white/40 transition hover:bg-white/14 hover:text-white">
                   <X size={15} />
