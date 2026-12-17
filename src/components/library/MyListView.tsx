@@ -7,16 +7,15 @@
 //   4. Full "Waiting" tab added (mutual exclusivity preserved)
 // ─────────────────────────────────────────────────────────────────────────────
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
-  Bookmark, Check, ChevronRight, Clock, Download, Eye, Film,
-  GalleryHorizontal, LayoutGrid, List, Play, Search, Sparkles, Star, Tv, Upload, X,
+  Bookmark, Check, ChevronRight, Clock, Eye, Film,
+  GalleryHorizontal, LayoutGrid, List, Play, Search, Sparkles, Star, Tv, X,
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { keyFor } from "../../utils/library";
 import { POSTER_BASE } from "../../config";
-import { MOVIE_QUOTES } from "../../constants/quotes";
 import type { AppLanguage, LibraryItem, MediaType, UserLibrary } from "../../types";
 
 // ── Local types ───────────────────────────────────────────────────────────────
@@ -32,14 +31,6 @@ type AnnotatedItem = LibraryItem & {
 
 // ── Rotating quote hook ───────────────────────────────────────────────────────
 
-function useRotatingQuote(intervalMs = 8000) {
-  const [idx, setIdx] = useState(() => Math.floor(Math.random() * MOVIE_QUOTES.length));
-  useEffect(() => {
-    const id = setInterval(() => setIdx((i) => (i + 1) % MOVIE_QUOTES.length), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return MOVIE_QUOTES[idx];
-}
 
 // ── Status metadata — single source of truth for color/icon/label per status ──
 
@@ -390,130 +381,6 @@ function CatalogListRow({
 
 // ── QuoteHeader ───────────────────────────────────────────────────────────────
 
-function QuoteHeader({ stats }: {
-  stats: {
-    total: number;
-    movies: number;
-    tv: number;
-    avgRating: number | null;
-    watchingCount: number;
-    watchlistCount: number;
-    waitingCount: number;
-    watchedCount: number;
-  };
-}) {
-  const quote = useRotatingQuote(9000);
-
-  return (
-    <div className="relative -mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14 mb-0 overflow-hidden">
-      {/* Deep dark base */}
-      <div className="absolute inset-0 bg-[#07080d]" aria-hidden="true" />
-
-      {/* Subtle gold radial glow */}
-      <div
-        className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_0%,rgba(239,180,63,0.07),transparent_70%)]"
-        aria-hidden="true"
-      />
-
-      {/* Bottom bleed into page */}
-      <div
-        className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#07080d] to-transparent"
-        aria-hidden="true"
-      />
-
-      {/* Giant faint quote watermark — decorative background text */}
-      <div
-        className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden px-6"
-        aria-hidden="true"
-      >
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={quote.quote}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.7, ease: "easeInOut" }}
-            className="select-none text-center text-[clamp(20px,4vw,52px)] font-black italic leading-tight tracking-[-0.02em] text-white/[0.04]"
-          >
-            "{quote.quote}"
-          </motion.p>
-        </AnimatePresence>
-      </div>
-
-      {/* LAYER 1: Title + Stats + Actions */}
-      <div className="relative z-10 px-3 sm:px-5 lg:px-10 xl:px-14 pt-8 pb-0">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-
-          {/* Title block with animated quote underneath */}
-          <div>
-            <div className="flex items-baseline gap-3">
-              <h1 className="text-[26px] font-black tracking-[-0.04em] text-white leading-none sm:text-[30px] lg:text-[34px]">
-                My Library
-              </h1>
-              <span className="mb-0.5 rounded-[6px] bg-white/8 px-2 py-[3px] text-[12px] font-bold tabular-nums text-white/45 leading-none">
-                {stats.total}
-              </span>
-            </div>
-
-            {/* Subtitle stats */}
-            <p className="mt-1.5 text-[12px] tracking-wide text-white/38">
-              {[
-                stats.movies > 0 && `${stats.movies} film${stats.movies !== 1 ? "s" : ""}`,
-                stats.tv > 0 && `${stats.tv} show${stats.tv !== 1 ? "s" : ""}`,
-                stats.avgRating != null && `★ ${stats.avgRating.toFixed(1)} avg`,
-              ]
-                .filter(Boolean)
-                .join("  ·  ")}
-            </p>
-
-            {/* Animated movie quote — rendered below stats */}
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={quote.quote}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 8 }}
-                transition={{ duration: 0.5, ease: "easeInOut" }}
-                className="mt-3 flex items-baseline gap-2"
-              >
-                <Star size={10} className="shrink-0 translate-y-[1px] text-[#e8a020]/50" />
-                <blockquote className="text-[11px] italic text-white/30 leading-snug">
-                  "{quote.quote}"
-                  <cite className="ml-1.5 not-italic text-white/20 text-[10px]">
-                    — {quote.character}, <span className="text-[#e8a020]/35">{quote.show}</span>
-                  </cite>
-                </blockquote>
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-          {/* Action buttons — no Sync button */}
-          <div className="flex items-center gap-2">
-            <button
-              // onExport handled by parent — passed via prop
-              id="__mylist-export"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-white/10 bg-white/[0.05] px-3 text-[11px] font-medium text-white/55 backdrop-blur-sm transition hover:bg-white/[0.09] hover:text-white"
-            >
-              <Download size={11} />
-              <span className="hidden sm:inline">Export</span>
-            </button>
-            <label
-              id="__mylist-import"
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] bg-[#e8a020] px-3 text-[11px] font-bold text-black transition hover:brightness-110 active:scale-[0.98]"
-            >
-              <Upload size={11} />
-              <span>Import</span>
-              {/* actual input injected by parent */}
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* Spacer for tab row attachment */}
-      <div className="relative z-10 h-6" />
-    </div>
-  );
-}
 
 // ── MyListView — main export ──────────────────────────────────────────────────
 
@@ -557,7 +424,6 @@ export function MyListView({
   const [query, setQuery] = useState("");
   const [showSortMenu, setShowSortMenu] = useState(false);
 
-  const exportBtnRef = useRef<HTMLButtonElement>(null);
 
   // Wire up the export button inside QuoteHeader via DOM ref trick
   useEffect(() => {
@@ -1116,30 +982,6 @@ export function MyListView({
 
 // ── RotatingQuoteLine — inline animated quote below stats ──────────────────
 
-function RotatingQuoteLine() {
-  const quote = useRotatingQuote(9000);
-  return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={quote.quote}
-        initial={{ opacity: 0, x: -6 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: 6 }}
-        transition={{ duration: 0.5, ease: "easeInOut" }}
-        className="mt-3 flex items-baseline gap-2"
-      >
-        <Star size={10} className="shrink-0 translate-y-[1px] text-[#e8a020]/50" />
-        <blockquote className="text-[11px] italic text-white/30 leading-snug">
-          "{quote.quote}"
-          <cite className="ml-1.5 not-italic text-white/20 text-[10px]">
-            — {quote.character},{" "}
-            <span className="text-[#e8a020]/35">{quote.show}</span>
-          </cite>
-        </blockquote>
-      </motion.div>
-    </AnimatePresence>
-  );
-}
 
 // ── RailSection — horizontal scrollable row grouped by status ──────────────
 

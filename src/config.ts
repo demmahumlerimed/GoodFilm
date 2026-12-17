@@ -25,7 +25,6 @@ export const BACKDROP_BASE  = "https://image.tmdb.org/t/p/w1280";
 // ── OMDB ────────────────────────────────────────────────────────────────────
 export const OMDB_API_KEY   = requireEnv("VITE_OMDB_API_KEY");
 export const OMDB_BASE      = "https://www.omdbapi.com";
-export const IMDB_API_BASE  = "https://api.imdbapi.dev";
 
 // ── Supabase ────────────────────────────────────────────────────────────────
 export const SUPABASE_URL       = requireEnv("VITE_SUPABASE_URL");

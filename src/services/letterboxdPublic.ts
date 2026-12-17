@@ -44,12 +44,6 @@ const LB_ANIMATION_URL       = "https://letterboxd.com/films/by/rating/genre/ani
 const LB_COMEDY_URL          = "https://letterboxd.com/films/by/rating/genre/comedy/";
 const LB_DECADE_2020S_URL    = "https://letterboxd.com/films/by/rating/decade/2020s/";
 const LB_DECADE_2010S_URL    = "https://letterboxd.com/films/by/rating/decade/2010s/";
-const LB_TOP250_FANS_URL     = "https://letterboxd.com/official/list/top-250-films-with-the-most-fans/";
-const LB_MUST_WATCH_URL      = "https://letterboxd.com/fcbarcelona/list/movies-everyone-should-watch-at-least-once/";
-const LB_1001_MOVIES_URL     = "https://letterboxd.com/peterstanley/list/1001-movies-you-must-see-before-you-die/";
-const LB_TOP250_HORROR_URL   = "https://letterboxd.com/official/list/top-250-horror-films/";
-const LB_TOP250_SCIFI_URL    = "https://letterboxd.com/official/list/top-250-science-fiction-films/";
-const LB_TV_SHOWS_URL        = "https://letterboxd.com/jkleym/list/tv-shows/";
 
 const CACHE_KEY_POPULAR         = "gf_lb_popular_v1";
 const CACHE_KEY_POPULAR_MONTH   = "gf_lb_popular_month_v1";
@@ -60,12 +54,6 @@ const CACHE_KEY_ANIMATION       = "gf_lb_animation_v1";
 const CACHE_KEY_COMEDY          = "gf_lb_comedy_v1";
 const CACHE_KEY_2020S           = "gf_lb_2020s_v1";
 const CACHE_KEY_2010S           = "gf_lb_2010s_v1";
-const CACHE_KEY_TOP250_FANS     = "gf_lb_top250_fans_v1";
-const CACHE_KEY_MUST_WATCH      = "gf_lb_must_watch_v1";
-const CACHE_KEY_1001_MOVIES     = "gf_lb_1001_movies_v1";
-const CACHE_KEY_TOP250_HORROR   = "gf_lb_top250_horror_v1";
-const CACHE_KEY_TOP250_SCIFI    = "gf_lb_top250_scifi_v1";
-const CACHE_KEY_TV_SHOWS        = "gf_lb_tv_shows_v1";
 
 const POPULAR_TTL_MS  = 1000 * 60 * 60;          // 1 hour
 const MONTH_TTL_MS    = 1000 * 60 * 60 * 6;       // 6 hours
@@ -397,153 +385,18 @@ export async function fetchLetterboxdBestOf2010s(
 }
 
 /** Resolve a Letterboxd entry as a TV show via TMDb /search/tv. */
-async function resolveOneTV(film: LetterboxdFilm): Promise<MediaItem | null> {
-  try {
-    // Fast path: official API returned a TMDB ID
-    if (film.tmdbId) {
-      const data = await tmdbFetch<MediaItem>(`/tv/${film.tmdbId}`, {});
-      if (data?.id) return { ...data, media_type: "tv" };
-    }
 
-    const params: Record<string, string | number> = { query: film.name };
-    if (film.year) params.first_air_date_year = film.year;
-    const res = await tmdbFetch<{ results?: MediaItem[] }>("/search/tv", params);
-    const hits = res.results || [];
-    if (!hits.length) return null;
-    const norm = film.name.toLowerCase();
-    const exact = hits.find((h) => (h.name || h.title || "").toLowerCase() === norm);
-    const picked = exact ?? hits[0];
-    return { ...picked, media_type: "tv" };
-  } catch {
-    return null;
-  }
-}
-
-async function resolveManyTV(
-  films: LetterboxdFilm[],
-  limit: number
-): Promise<MediaItem[]> {
-  const slice = films.slice(0, limit);
-  const out: MediaItem[] = [];
-  const CHUNK = 6;
-  for (let i = 0; i < slice.length; i += CHUNK) {
-    const chunk = slice.slice(i, i + CHUNK);
-    const resolved = await Promise.all(chunk.map(resolveOneTV));
-    for (const item of resolved) if (item) out.push(item);
-  }
-  return out;
-}
 
 /** Top 250 films with the most fans on Letterboxd. Cached 7 days. */
-export async function fetchLetterboxdTop250MostFans(
-  limit = 30
-): Promise<MediaItem[]> {
-  const cached = readCache<MediaItem[]>(CACHE_KEY_TOP250_FANS, TOP250_TTL_MS);
-  if (cached?.length) return cached.slice(0, limit);
-  try {
-    const films = await fetchLetterboxdList(LB_TOP250_FANS_URL);
-    const resolved = await resolveMany(films, limit);
-    if (resolved.length) writeCache(CACHE_KEY_TOP250_FANS, resolved);
-    return resolved;
-  } catch {
-    const stale = readCache<MediaItem[]>(CACHE_KEY_TOP250_FANS, Infinity);
-    return stale?.slice(0, limit) ?? [];
-  }
-}
 
 /** Movies everyone should watch at least once. Cached 7 days. */
-export async function fetchLetterboxdMustWatchMovies(
-  limit = 30
-): Promise<MediaItem[]> {
-  const cached = readCache<MediaItem[]>(CACHE_KEY_MUST_WATCH, TOP250_TTL_MS);
-  if (cached?.length) return cached.slice(0, limit);
-  try {
-    const films = await fetchLetterboxdList(LB_MUST_WATCH_URL);
-    const resolved = await resolveMany(films, limit);
-    if (resolved.length) writeCache(CACHE_KEY_MUST_WATCH, resolved);
-    return resolved;
-  } catch {
-    const stale = readCache<MediaItem[]>(CACHE_KEY_MUST_WATCH, Infinity);
-    return stale?.slice(0, limit) ?? [];
-  }
-}
 
 /** 1001 Movies You Must See Before You Die list. Cached 7 days. */
-export async function fetchLetterboxd1001Movies(
-  limit = 40
-): Promise<MediaItem[]> {
-  const cached = readCache<MediaItem[]>(CACHE_KEY_1001_MOVIES, TOP250_TTL_MS);
-  if (cached?.length) return cached.slice(0, limit);
-  try {
-    const films = await fetchLetterboxdList(LB_1001_MOVIES_URL);
-    const resolved = await resolveMany(films, limit);
-    if (resolved.length) writeCache(CACHE_KEY_1001_MOVIES, resolved);
-    return resolved;
-  } catch {
-    const stale = readCache<MediaItem[]>(CACHE_KEY_1001_MOVIES, Infinity);
-    return stale?.slice(0, limit) ?? [];
-  }
-}
 
 /** Top 250 Horror films on Letterboxd. Cached 7 days. */
-export async function fetchLetterboxdTop250Horror(
-  limit = 30
-): Promise<MediaItem[]> {
-  const cached = readCache<MediaItem[]>(CACHE_KEY_TOP250_HORROR, TOP250_TTL_MS);
-  if (cached?.length) return cached.slice(0, limit);
-  try {
-    const films = await fetchLetterboxdList(LB_TOP250_HORROR_URL);
-    const resolved = await resolveMany(films, limit);
-    if (resolved.length) writeCache(CACHE_KEY_TOP250_HORROR, resolved);
-    return resolved;
-  } catch {
-    const stale = readCache<MediaItem[]>(CACHE_KEY_TOP250_HORROR, Infinity);
-    return stale?.slice(0, limit) ?? [];
-  }
-}
 
 /** Top 250 Science Fiction films on Letterboxd. Cached 7 days. */
-export async function fetchLetterboxdTop250SciFi(
-  limit = 30
-): Promise<MediaItem[]> {
-  const cached = readCache<MediaItem[]>(CACHE_KEY_TOP250_SCIFI, TOP250_TTL_MS);
-  if (cached?.length) return cached.slice(0, limit);
-  try {
-    const films = await fetchLetterboxdList(LB_TOP250_SCIFI_URL);
-    const resolved = await resolveMany(films, limit);
-    if (resolved.length) writeCache(CACHE_KEY_TOP250_SCIFI, resolved);
-    return resolved;
-  } catch {
-    const stale = readCache<MediaItem[]>(CACHE_KEY_TOP250_SCIFI, Infinity);
-    return stale?.slice(0, limit) ?? [];
-  }
-}
 
 /** Curated TV shows list from Letterboxd (resolved via TMDb /search/tv). Cached 7 days. */
-export async function fetchLetterboxdTVShows(
-  limit = 30
-): Promise<MediaItem[]> {
-  const cached = readCache<MediaItem[]>(CACHE_KEY_TV_SHOWS, TOP250_TTL_MS);
-  if (cached?.length) return cached.slice(0, limit);
-  try {
-    const films = await fetchLetterboxdList(LB_TV_SHOWS_URL);
-    const resolved = await resolveManyTV(films, limit);
-    if (resolved.length) writeCache(CACHE_KEY_TV_SHOWS, resolved);
-    return resolved;
-  } catch {
-    const stale = readCache<MediaItem[]>(CACHE_KEY_TV_SHOWS, Infinity);
-    return stale?.slice(0, limit) ?? [];
-  }
-}
 
 /** For debugging / admin: wipe all cached Letterboxd data. */
-export function clearLetterboxdCache(): void {
-  const keys = [
-    CACHE_KEY_POPULAR, CACHE_KEY_POPULAR_MONTH, CACHE_KEY_TOP250,
-    CACHE_KEY_SIGHT_SOUND, CACHE_KEY_HORROR, CACHE_KEY_ANIMATION,
-    CACHE_KEY_COMEDY, CACHE_KEY_2020S, CACHE_KEY_2010S,
-    CACHE_KEY_TOP250_FANS, CACHE_KEY_MUST_WATCH, CACHE_KEY_1001_MOVIES,
-    CACHE_KEY_TOP250_HORROR, CACHE_KEY_TOP250_SCIFI, CACHE_KEY_TV_SHOWS,
-  ];
-  try { keys.forEach(k => localStorage.removeItem(k)); } catch { /* ignore */ }
-}

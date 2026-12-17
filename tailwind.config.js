@@ -1,4 +1,5 @@
 // tailwind.config.js
+import plugin from 'tailwindcss/plugin'
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -73,5 +74,10 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // `coarse:` — touch-first devices (phones + tablets), regardless of width.
+    plugin(({ addVariant }) => {
+      addVariant('coarse', '@media (pointer: coarse)')
+    }),
+  ],
 }

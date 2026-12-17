@@ -13,8 +13,8 @@
  * Design language: dark cinematic, gold accents, rounded cards, large tap targets.
  */
 
-import React, { useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useState } from "react";
+import { motion } from "framer-motion";
 import {
   Bookmark, Play, RefreshCw, Star,
 } from "lucide-react";
@@ -107,12 +107,6 @@ export function MobileHome({
   });
 
   // Quick source arrays per category
-  const categoryItems: MediaItem[] =
-    category === "movies"
-      ? popularMovies
-      : category === "tv"
-      ? popularSeries
-      : [...trendingMovies];
 
   return (
     <div className="space-y-0 pb-2">

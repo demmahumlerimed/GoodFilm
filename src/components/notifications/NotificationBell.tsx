@@ -18,7 +18,7 @@ export function NotificationBell({
   onMarkAllRead,
   onOpenItem,
   size = 18,
-  buttonClassName = "h-9 w-9 text-[rgba(245,239,225,0.75)] hover:text-[#f5efe1]",
+  buttonClassName = "h-9 w-9 coarse:h-11 coarse:w-11 text-[rgba(245,239,225,0.75)] hover:text-[#f5efe1]",
 }: {
   notifications: ScheduleEntry[];
   unreadCount: number;

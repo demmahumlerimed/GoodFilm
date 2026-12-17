@@ -1,0 +1,12 @@
+{
+  "name": "GoodFilm",
+  "short_name": "GoodFilm",
+  "description": "Track, discover and watch movies & series",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0C0D11",
+  "theme_color": "#0C0D11",
+  "icons": [
+    { "src": "/app-icon.png", "sizes": "394x391", "type": "image/png", "purpose": "any" }
+  ]
+}

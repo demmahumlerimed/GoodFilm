@@ -1,52 +1,50 @@
 // GoodFilm v3.1 - Full mobile responsive refactor
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Phosphor } from "@lucasmarkes/hairline/react";
-import { SERVERS, type ServerKey } from "./constants/servers";
 import {
   Bookmark,
   Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Download,
+  
+  
   Eye,
   EyeOff,
-  FileDown,
-  FileUp,
+  
+  
   Film,
-  Home,  List,
+  Home,  
   Play,
   Search,
   Star,
   Tv,
-  Upload,
+  
   User,
   X,
-  Settings,  LogIn,
-  HelpCircle,  LogOut,
-  Cloud,
-  Mail,
+  Settings,  
+  LogOut,
+  
+  
   Lock,
-  RefreshCw,
+  
   Shield,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
+  
+  
+  
+  
   Sparkles,
-  Wrench,
-  ChevronDown,
-  ArrowUpDown,
+  
+  
+  
   Heart
 } from "lucide-react";
 // ── Config ────────────────────────────────────────────────────────────────────
 import {
   POSTER_BASE, BACKDROP_BASE,
-  HAS_SUPABASE as hasSupabase,
-  CLOUD_SETUP_SQL,
+  
+  
 } from "./config";
 
 // ── Mobile components ─────────────────────────────────────────────────────────
@@ -54,28 +52,23 @@ import { MobileBottomNav } from "./components/layout/MobileBottomNav";
 import { MobileTopBar } from "./components/layout/MobileTopBar";
 import { MobileHome } from "./components/mobile/MobileHome";
 import type { MobileStreamItem, HomeRow } from "./components/mobile/MobileHome";
-import { MobileDetailPanel } from "./components/mobile/MobileDetailPanel";
 import { AuthModal } from "./components/auth/AuthModal";
 import { Hero, HERO_DEFAULT_THEME } from "./components/media/Hero";
 import { NotificationBell } from "./components/notifications/NotificationBell";
 import { useNotifications } from "./hooks/useNotifications";
-import { ScheduleView } from "./components/schedule/ScheduleView";
-import {
-  CatalogStatusBadge, CatalogGridCard, CatalogListRow,
-  type CatalogTab, type CatalogView, type CatalogSort, type MediaFilter, type AnnotatedItem,
-} from "./components/catalog/CatalogCards";
-import { ListsView } from "./components/library/ListsView";
-import { MyListView as MyListViewCinemathèque } from "./components/library/MyListView";
+const ScheduleView = lazy(() => import("./components/schedule/ScheduleView").then((m) => ({ default: m.ScheduleView })));
+const ListsView = lazy(() => import("./components/library/ListsView").then((m) => ({ default: m.ListsView })));
+const MyListViewCinemathèque = lazy(() => import("./components/library/MyListView").then((m) => ({ default: m.MyListView })));
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 import type {
-  Tab, AuthMode, MediaType, AppLanguage, CloudMode,
-  MediaItem, Genre, SeasonInfo, DetailData, IMDbTitleData, OmdbData,
-  CastMember, Episode, VideoResult,
-  LibraryItem, WatchingProgress, UserLibrary, ImportExportPayload, CustomList, CustomListItem,
-  CloudUser, CloudLibraryRow,
+  Tab, AuthMode, MediaType, AppLanguage, 
+  MediaItem, 
+  
+  LibraryItem, UserLibrary, ImportExportPayload, CustomList, CustomListItem,
+  CloudUser, 
   Visibility, ProfilePrivacy, ProfileViewerRole, ProfileTabKey, UserProfile,
-  SupabaseRuntimeError,
+  
 } from "./types";
 import { defaultLibrary, DEFAULT_PRIVACY } from "./types";
 
@@ -83,27 +76,26 @@ import { defaultLibrary, DEFAULT_PRIVACY } from "./types";
 import { cn } from "./utils/cn";
 import { tr, loadLanguage } from "./utils/i18n";
 import { useMultiSearch } from "./hooks/useMultiSearch";
-import { BrowsePage } from "./components/browse/BrowsePage";
+const BrowsePage = lazy(() => import("./components/browse/BrowsePage").then((m) => ({ default: m.BrowsePage })));
 import {
   getTitle, getYear, normalizeMedia, keyFor,
   uniqueMediaItems, uniqueRowDefinitions,
-  dedupeLibraryItems, normalizeEpisodeNumbers,
-  sanitizeLibrary, libraryScore, mergeLibraries, mapWithConcurrency,
+  
+  sanitizeLibrary, mergeLibraries, 
 } from "./utils/library";
 import {
   loadLibrary, saveLibrary,
   loadUserProfile, saveUserProfile,
   getLibraryUpdatedAt, setLibraryUpdatedAt,
 } from "./utils/storage";
-import { validatePasswordStrength, normalizeAuthErrorMessage, buildDefaultProfile } from "./utils/auth";
+import { validatePasswordStrength, normalizeAuthErrorMessage } from "./utils/auth";
 import { formatProfileDate } from "./utils/format";
 
 // ── Services ──────────────────────────────────────────────────────────────────
 import {
   tmdbFetch, searchTMDBMatchForLibraryItem,
-  imdbFetchTitle, extractIMDbRating, extractIMDbVotes,
+  
 } from "./services/tmdb";
-import { omdbFetch } from "./services/omdb";
 import {
   fetchLetterboxdPopularThisWeek,
   fetchLetterboxdPopularThisMonth,
@@ -114,43 +106,26 @@ import {
   fetchLetterboxdBestComedy,
   fetchLetterboxdBestOf2020s,
   fetchLetterboxdBestOf2010s,
-  fetchLetterboxdTop250MostFans,
-  fetchLetterboxdMustWatchMovies,
-  fetchLetterboxd1001Movies,
-  fetchLetterboxdTop250Horror,
-  fetchLetterboxdTop250SciFi,
-  fetchLetterboxdTVShows,
+  
+  
+  
+  
+  
+  
 } from "./services/letterboxdPublic";
 import {
   supabase,
   uploadLibraryToCloud, downloadLibraryFromCloud,
-  isCloudTableUnavailable, markCloudTableUnavailable,
+  
   isMissingCloudTableError,
   getStoredSupabaseUser,
 } from "./services/supabase";
-import {
-  fetchWatchmodeSources,
-} from "./services/apiSources.js";
 
 // ── Mobile detection ──────────────────────────────────────────────────────────
 const IS_MOBILE = typeof window !== "undefined" && window.innerWidth < 768;
 const USE_SIMPLE_ANIMATIONS = IS_MOBILE;
 
-function isUnreleased(item: { release_date?: string; first_air_date?: string } | null): boolean {
-  if (!item) return false;
-  const d = item.release_date || item.first_air_date;
-  if (!d) return false;
-  return d > new Date().toISOString().slice(0, 10);
-}
 
-function useDebouncedValue<T>(value: T, delay = 350) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  SETTINGS OVERLAY — standalone overlay, no profile logic inside
@@ -651,9 +626,7 @@ function ProfilePage({
         {/* Top controls */}
         <div className="absolute inset-x-0 top-0 flex items-center justify-between px-6 py-5">
           <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#e8a020]">
-              <Film size={11} className="text-black" />
-            </div>
+            <img src="/app-icon.png" alt="" className="h-6 w-6 shrink-0 rounded-[6px]" />
             <span className="text-[11px] font-black uppercase tracking-[0.1em] text-white/35">GoodFilm</span>
           </div>
           {role === "owner" && (
@@ -984,55 +957,18 @@ function ActivitySection({ library }: { library: UserLibrary }) {
 
 
 // ── Watch Providers (Where to Watch) ─────────────────────────────────────────
-type WatchProvider = {
-  provider_id: number;
-  provider_name: string;
-  logo_path: string;
-};
-type WatchProvidersResult = {
-  results?: Record<string, {
-    flatrate?: WatchProvider[];
-    rent?: WatchProvider[];
-    buy?: WatchProvider[];
-    free?: WatchProvider[];
-  }>;
-};
 
-async function fetchWatchProviders(mediaType: MediaType, tmdbId: number): Promise<WatchProvidersResult | null> {
-  try {
-    return await tmdbFetch<WatchProvidersResult>(`/${mediaType}/${tmdbId}/watch/providers`);
-  } catch {
-    return null;
-  }
-}
 
 
 // ── PersonModal extracted → src/components/media/PersonModal.tsx ──────────────
 // PersonModal is now imported at the top of this file.
 
 // (kept below only for type re-use inside DetailModal)
-type PersonDetail = {
-  id: number;
-  name: string;
-  biography?: string;
-  birthday?: string;
-  place_of_birth?: string;
-  profile_path?: string | null;
-  known_for_department?: string;
-};
 
 
 // ══════════════════════════════════════════════════════════════
 //  ANIMATED STATE ICONS
 // ══════════════════════════════════════════════════════════════
-function useAutoToggle(interval: number) {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const id = setInterval(() => setOn(v => !v), interval);
-    return () => clearInterval(id);
-  }, [interval]);
-  return on;
-}
 
 function AnimBookmark({ active, size = 18 }: { active: boolean; size?: number }) {
   return (
@@ -1083,22 +1019,6 @@ function AnimStar({ active, size = 18 }: { active: boolean; size?: number }) {
   );
 }
 
-function AnimCheck({ active, size = 16 }: { active: boolean; size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" style={{ width: size, height: size }}>
-      <motion.circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth={1.8}
-        animate={active ? { stroke: "#34d399", opacity: 1 } : { stroke: "currentColor", opacity: 0.4 }}
-        transition={{ duration: 0.2 }} />
-      <AnimatePresence>
-        {active && (
-          <motion.path d="M8 12l3 3 5-5" stroke="#34d399" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
-            initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} exit={{ pathLength: 0 }}
-            transition={{ duration: 0.3 }} />
-        )}
-      </AnimatePresence>
-    </svg>
-  );
-}
 
 // ══════════════════════════════════════════════════════════════
 //  GOODFILM FOOTER
@@ -1379,30 +1299,6 @@ export function TopPillNav({
     });
   }, [searchResults, searchFilter]);
 
-  const searchSuggestions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (q.length < 2) return [] as Array<{ label: string; item: MediaItem; type: MediaType }>;
-
-    return searchResults
-      .map((result) => {
-        const label = getTitle(result);
-        const lower = label.toLowerCase();
-        const type: MediaType = result.media_type || (result.first_air_date ? "tv" : "movie");
-        let score = 0;
-
-        if (lower === q) score += 120;
-        if (lower.startsWith(q)) score += 80;
-        if (lower.includes(q)) score += 45;
-        if (lower.split(" ").some((word) => word.startsWith(q))) score += 20;
-        score += Math.max(0, 20 - Math.abs(lower.length - q.length));
-        score += Math.round(result.vote_average || 0);
-
-        return { label, item: result, type, score };
-      })
-      .sort((a, b) => b.score - a.score)
-      .filter((entry, index, arr) => arr.findIndex((x) => x.label.toLowerCase() === entry.label.toLowerCase() && x.type === entry.type) === index)
-      .slice(0, 6);
-  }, [search, searchResults]);
 
   const items = [
     { key: "home"   as Tab, label: tr(appLanguage, "home"),    icon: Home     },
@@ -1426,7 +1322,7 @@ export function TopPillNav({
         )}
         style={{ isolation: "isolate" }}
       >
-        <div className="relative grid grid-cols-[1fr_auto_1fr] items-center px-14 py-3.5 gap-6">
+        <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 md:px-5 lg:px-8 lg:gap-4 xl:gap-6 xl:px-14 xl:py-3.5">
 
           {/* ── LEFT ZONE: Logo wordmark — same glass-pill backing as the
                other two zones, so the whole nav reads identically whether
@@ -1437,12 +1333,13 @@ export function TopPillNav({
             <motion.button
               whileTap={{ scale: 0.97 }}
               onClick={() => { setActiveTab("home"); setIsSearchOpen(false); setSearch(""); setMobileMenuOpen(false); }}
-              className="shrink-0 flex items-center gap-2 rounded-full px-4 py-2 backdrop-saturate-[1.4]"
+              className="shrink-0 flex items-center gap-2 rounded-full px-3 py-2 backdrop-saturate-[1.4] xl:px-4"
+              aria-label="GoodFilm home"
               style={{ backgroundColor: "rgba(16,16,18,0.5)", backdropFilter: "blur(20px)" }}
             >
               <img src="/app-icon.png" alt="" className="h-[26px] w-[26px] shrink-0 rounded-[6px]" />
               <span
-                className="text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body"
+                className="hidden text-[20px] font-bold uppercase tracking-[0.18em] text-[#f5efe1] font-body xl:inline"
               >
                 GOODFILM
               </span>
@@ -1461,7 +1358,7 @@ export function TopPillNav({
                   key={item.key}
                   onClick={() => { setActiveTab(item.key); setIsSearchOpen(false); setSearch(""); }}
                   whileTap={{ scale: 0.97 }}
-                  className="relative flex h-[45px] items-center px-[15px] text-[14px] font-semibold transition-colors"
+                  className="relative flex h-[45px] items-center px-3 text-[14px] font-semibold transition-colors lg:px-[15px]"
                 >
                   {active && (
                     <motion.div
@@ -1491,18 +1388,18 @@ export function TopPillNav({
             <motion.button
               whileTap={{ scale: 0.97 }}
               onClick={() => { setActiveTab("lists"); setIsSearchOpen(false); setSearch(""); }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-medium text-[rgba(245,239,225,0.62)] transition-colors duration-200 hover:text-[#f5efe1] coarse:h-11 coarse:min-w-[44px] justify-center xl:px-3.5"
               aria-label="Library"
             >
               <Heart size={16} strokeWidth={1.8} />
-              <span>Library</span>
+              <span className="hidden xl:inline">Library</span>
             </motion.button>
 
             {/* Search */}
             <motion.button
               whileTap={{ scale: 0.94 }}
               onClick={() => { setSearchFilter("all"); setIsSearchOpen(true); }}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[rgba(245,239,225,0.75)] transition-colors duration-150 hover:text-[#f5efe1]"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[rgba(245,239,225,0.75)] transition-colors duration-150 hover:text-[#f5efe1] coarse:h-11 coarse:w-11"
               aria-label="Search"
             >
               <Search size={18} strokeWidth={2} />
@@ -1522,7 +1419,7 @@ export function TopPillNav({
                 ref={userBtnRef}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => currentUser ? setShowUserPopover(v => !v) : onOpenProfile("profile")}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f5efe1] text-[#0a0807] transition-colors hover:bg-white"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f5efe1] text-[#0a0807] transition-colors hover:bg-white coarse:h-11 coarse:w-11"
                 aria-label={currentUser ? "Profile" : "Sign in"}
               >
                 {currentUser && userProfile ? (
@@ -1836,35 +1733,9 @@ export function TopPillNav({
 }
 
 // ── RichSynopsis ─────────────────────────────────────────────────────────────
-function RichSynopsis({ text, omdbPlot }: { text: string; omdbPlot?: string | null }) {
-  const [expanded, setExpanded] = React.useState(false);
-  const best = (omdbPlot && omdbPlot.length > text.length && omdbPlot !== "N/A") ? omdbPlot : text;
-  const shouldTruncate = best.length > 200;
-  return (
-    <div>
-      <p className={cn(
-        "text-[14px] leading-relaxed text-white/70 sm:text-[15px]",
-        !expanded && shouldTruncate ? "line-clamp-3" : ""
-      )}>{best}</p>
-      {shouldTruncate && (
-        <button onClick={() => setExpanded(v => !v)}
-          className="mt-2 text-[13px] font-semibold text-[#e8a020]/80 hover:text-[#e8a020] transition">
-          {expanded ? "Show less" : "Read more"}
-        </button>
-      )}
-    </div>
-  );
-}
 
 
 
-function SectionHeading({ title }: { title: string }) {
-  return (
-    <div className="mb-5 flex items-center gap-3">
-      <h2 className="font-display text-[18px] text-white/70">{title}</h2>
-    </div>
-  );
-}
 
 const PosterCard = React.memo(function PosterCard({
   item,
@@ -2322,55 +2193,6 @@ function ContentRow({
     </motion.section>
   );
 }
-function Grid({
-  items,
-  mediaType,
-  onOpen,
-  onToggleWatchlist,
-  onToggleWatched,
-  watchlistKeys,
-  watchedKeys,
-  ratings,
-  size = "default",
-}: {
-  items: Array<MediaItem | LibraryItem>;
-  mediaType?: MediaType;
-  onOpen: (item: MediaItem | LibraryItem, mediaType: MediaType) => void;
-  onToggleWatchlist: (item: MediaItem | LibraryItem, mediaType: MediaType) => void;
-  onToggleWatched: (item: MediaItem | LibraryItem, mediaType: MediaType) => void;
-  watchlistKeys: Set<string>;
-  watchedKeys: Set<string>;
-  ratings: Record<string, number>;
-  size?: "default" | "large" | "grid";
-}) {
-  return (
-    <div className={cn(
-      "grid gap-y-6",
-      size === "large"
-        ? "grid-cols-1 gap-x-[18px] sm:grid-cols-2 xl:grid-cols-3"
-        : "grid-cols-1 gap-x-[18px] sm:grid-cols-2 xl:grid-cols-3"
-    )}>
-      {items.map((item) => {
-        const type = mediaType || ("mediaType" in item ? item.mediaType : item.media_type || (item.first_air_date ? "tv" : "movie"));
-        const k = keyFor({ id: item.id, mediaType: type });
-        return (
-          <PosterCard
-            key={k}
-            item={item as MediaItem & LibraryItem}
-            mediaType={type}
-            onOpen={() => onOpen(item, type)}
-            onToggleWatchlist={() => onToggleWatchlist(item, type)}
-            onToggleWatched={() => onToggleWatched(item, type)}
-            inWatchlist={watchlistKeys.has(k)}
-            inWatched={watchedKeys.has(k)}
-            userRating={ratings[k]}
-            size={size === "large" ? "large" : "grid"}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
@@ -2383,846 +2205,9 @@ function EmptyState({ title, body }: { title: string; body: string }) {
     </div>
   );
 }
-function InlineRatingControl({ value, onChange }: { value?: number; onChange: (rating: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const [hoverValue, setHoverValue] = useState<number | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const committedValue = typeof value === "number" ? value : 0; // stored as /10
-  const previewValue = hoverValue ?? committedValue;
-  const committedStars = committedValue / 2;
-  const previewStars = previewValue / 2;
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node | null;
-      if (containerRef.current && target && !containerRef.current.contains(target)) {
-        setOpen(false);
-        setHoverValue(null);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!open) return;
-      if (event.key === "Escape") {
-        setOpen(false);
-        setHoverValue(null);
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        onChange(Math.min(10, committedValue + 1));
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        onChange(Math.max(0, committedValue - 1));
-      } else if (event.key === "Backspace" || event.key === "Delete") {
-        event.preventDefault();
-        onChange(0);
-        setHoverValue(null);
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("touchstart", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("touchstart", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, committedValue, onChange]);
-
-  const commitRating = (nextValue: number) => {
-    onChange(committedValue === nextValue ? 0 : nextValue);
-    setHoverValue(null);
-  };
-
-  return (
-    <div
-      ref={containerRef}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setHoverValue(null)}
-      className={cn(
-        "inline-flex h-14 items-center overflow-hidden rounded-full border border-white/18 bg-white/8 text-white backdrop-blur transition-all duration-200 ease-out",
-        open ? "w-[332px] px-4 shadow-[0_10px_30px_rgba(0,0,0,0.18)]" : "w-[146px] px-4"
-      )}
-    >
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-2 shrink-0"
-        aria-label="Toggle rating control"
-      >
-        <Star size={18} className={cn("transition", committedValue > 0 ? "fill-[#e8a020] text-[#e8a020]" : "text-white/85")} />
-        <span className="min-w-[76px] text-[13px] font-semibold text-white/82">{previewStars.toFixed(1)}/5</span>
-      </button>
-
-      <div
-        className={cn(
-          "ml-3 flex items-center gap-1 transition-all duration-200 ease-out",
-          open ? "opacity-100 translate-x-0" : "w-0 translate-x-2 overflow-hidden opacity-0"
-        )}
-      >
-        {[1, 2, 3, 4, 5].map((star) => {
-          const fullActive = previewStars >= star;
-          const halfActive = !fullActive && previewStars >= star - 0.5;
-          const targetHalf = (star - 0.5) * 2; // stored as /10
-          const targetFull = star * 2;
-
-          return (
-            <div key={star} className="relative flex h-8 w-8 items-center justify-center">
-              <button
-                type="button"
-                title={`${(targetHalf / 2).toFixed(1)}/5`}
-                aria-label={`Rate ${(targetHalf / 2).toFixed(1)} out of 5`}
-                onMouseEnter={() => setHoverValue(targetHalf)}
-                onFocus={() => setHoverValue(targetHalf)}
-                onClick={() => commitRating(targetHalf)}
-                className="absolute left-0 top-0 z-10 h-full w-1/2"
-              />
-              <button
-                type="button"
-                title={`${(targetFull / 2).toFixed(1)}/5`}
-                aria-label={`Rate ${(targetFull / 2).toFixed(1)} out of 5`}
-                onMouseEnter={() => setHoverValue(targetFull)}
-                onFocus={() => setHoverValue(targetFull)}
-                onClick={() => commitRating(targetFull)}
-                className="absolute right-0 top-0 z-10 h-full w-1/2"
-              />
-              <Star size={18} className="text-white/24 transition duration-150" />
-              {(fullActive || halfActive) ? (
-                <div
-                  className="pointer-events-none absolute left-0 top-0 flex h-full items-center overflow-hidden transition-all duration-150"
-                  style={{ width: fullActive ? "100%" : "50%" }}
-                >
-                  <Star size={18} className="fill-[#e8a020] text-[#e8a020] drop-shadow-[0_0_8px_rgba(239,180,63,0.35)]" />
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-        <div className="ml-2 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-white/55">
-          {hoverValue !== null ? `Preview ${(hoverValue / 2).toFixed(1)}/5` : committedValue > 0 ? `Saved ${committedStars.toFixed(1)}/5` : "Unset"}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            onChange(0);
-            setHoverValue(null);
-          }}
-          className="ml-1 rounded-full border border-white/10 px-2 py-1 text-[10px] font-medium text-white/60 transition hover:border-white/20 hover:bg-white/8 hover:text-white"
-        >
-          Clear
-        </button>
-      </div>
-    </div>
-  );
-}
-function SegmentTabs({
-  value,
-  onChange,
-  options,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  options: Array<{ key: string; label: string; count?: number }>;
-}) {
-  return (
-    <div className="inline-flex rounded-full border border-white/8 bg-white/[0.03] p-1">
-      {options.map((option) => {
-        const active = value === option.key;
-        return (
-          <button
-            key={option.key}
-            onClick={() => onChange(option.key)}
-            className={cn(
-              "rounded-full px-4 py-2 text-sm font-medium transition",
-              active ? "bg-[#e8a020] text-black" : "text-white/65 hover:text-white"
-            )}
-          >
-            {option.label}{typeof option.count === "number" ? ` (${option.count})` : ""}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 // ── MyListView ─────────────────────────────────────────────────────────────────
 
-function MyListView({
-  library,
-  watchlistKeys,
-  watchedKeys,
-  watchingKeys,
-  waitingKeys: _waitingKeys,
-  onOpen,
-  onToggleWatchlist,
-  onToggleWatched,
-  onAddToWatching,
-  onAddToWaiting,
-  onRemoveFromLibrary,
-  onExport,
-  onImport,
-  onRepair,
-  repairing = false,
-  repairProgress,
-  appLanguage,
-  initialTab,
-}: {
-  library: UserLibrary;
-  watchlistKeys: Set<string>;
-  watchedKeys: Set<string>;
-  watchingKeys: Set<string>;
-  waitingKeys: Set<string>;
-  onOpen: (item: LibraryItem, mediaType: MediaType) => void;
-  onToggleWatchlist: (item: LibraryItem, mediaType: MediaType) => void;
-  onToggleWatched: (item: LibraryItem, mediaType: MediaType) => void;
-  onAddToWatching: (item: LibraryItem, mediaType: MediaType) => void;
-  onAddToWaiting: (item: LibraryItem, mediaType: MediaType) => void;
-  onRemoveFromLibrary: (item: LibraryItem, mediaType: MediaType) => void;
-  onExport: () => void;
-  onImport: (file: File) => void;
-  onRepair?: () => void;
-  repairing?: boolean;
-  repairProgress?: { done: number; total: number; fixed: number };
-  appLanguage: AppLanguage;
-  initialTab?: "all" | "watchlist" | "watching" | "waiting" | "watched";
-}) {
-  const [tab, setTab] = useState<CatalogTab>(() => (initialTab as CatalogTab) || "all");
-  const [viewMode, setViewMode] = useState<CatalogView>("grid");
-  const [sortBy, setSortBy] = useState<CatalogSort>("added");
-  const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all");
-  const isAnime = useCallback(
-    (item: AnnotatedItem) =>
-      item.genre_ids?.includes(16) || item.genres?.some((g) => g.id === 16) || false,
-    [],
-  );
-  const [query, setQuery] = useState("");
-  const [randomPick, setRandomPick] = useState<AnnotatedItem | null>(null);
-  const [showSortMenu, setShowSortMenu] = useState(false);
-
-  // Update internal tab when initialTab prop changes (navigation from stats cards)
-  useEffect(() => { if (initialTab) setTab(initialTab as CatalogTab); }, [initialTab]);
-
-  // All items merged with status annotation (watching first so it surfaces on "all" tab)
-  const allItems = useMemo<AnnotatedItem[]>(() => {
-    const seen = new Set<string>();
-    const result: AnnotatedItem[] = [];
-    (library.watchingItems || []).forEach((item) => {
-      const k = keyFor(item);
-      if (!seen.has(k)) { seen.add(k); result.push({ ...item, status: "watching" }); }
-    });
-    (library.waitingItems || []).forEach((item) => {
-      const k = keyFor(item);
-      if (!seen.has(k)) { seen.add(k); result.push({ ...item, status: "waiting" }); }
-    });
-    library.watchlist.forEach((item) => {
-      const k = keyFor(item);
-      if (!seen.has(k)) { seen.add(k); result.push({ ...item, status: "watchlist" }); }
-    });
-    library.watched.forEach((item) => {
-      const k = keyFor(item);
-      if (!seen.has(k)) { seen.add(k); result.push({ ...item, status: "watched" }); }
-    });
-    return result;
-  }, [library.watchlist, library.watched, library.watchingItems, library.waitingItems]);
-
-  const tabItems = useMemo(() => {
-    if (tab === "all") return allItems;
-    return allItems.filter((i) => i.status === tab);
-  }, [allItems, tab]);
-
-  const filteredItems = useMemo(() => {
-    let items = tabItems;
-    if (mediaFilter === "movie") items = items.filter((i) => i.mediaType === "movie" && !isAnime(i));
-    else if (mediaFilter === "tv") items = items.filter((i) => i.mediaType === "tv" && !isAnime(i));
-    else if (mediaFilter === "anime") items = items.filter((i) => isAnime(i));
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      items = items.filter((i) => i.title.toLowerCase().includes(q));
-    }
-    return items;
-  }, [tabItems, mediaFilter, query, isAnime]);
-
-  const sortedItems = useMemo<AnnotatedItem[]>(() => {
-    const arr = [...filteredItems];
-    if (sortBy === "title") arr.sort((a, b) => a.title.localeCompare(b.title));
-    else if (sortBy === "year") arr.sort((a, b) => (b.year || "0").localeCompare(a.year || "0"));
-    else if (sortBy === "rating") {
-      arr.sort((a, b) => {
-        const ra = library.ratings[keyFor(a)] ?? a.rating ?? 0;
-        const rb = library.ratings[keyFor(b)] ?? b.rating ?? 0;
-        return rb - ra;
-      });
-    }
-    return arr;
-  }, [filteredItems, sortBy, library.ratings]);
-
-  const stats = useMemo(() => {
-    const total = allItems.length;
-    const anime = allItems.filter((i) => i.genre_ids?.includes(16) || i.genres?.some((g) => g.id === 16)).length;
-    const movies = allItems.filter((i) => i.mediaType === "movie" && !(i.genre_ids?.includes(16) || i.genres?.some((g) => g.id === 16))).length;
-    const tv = allItems.filter((i) => i.mediaType === "tv" && !(i.genre_ids?.includes(16) || i.genres?.some((g) => g.id === 16))).length;
-    const ratedItems = allItems.filter((i) => library.ratings[keyFor(i)] != null);
-    const avgRating = ratedItems.length > 0
-      ? ratedItems.reduce((s, i) => s + (library.ratings[keyFor(i)] || 0), 0) / ratedItems.length
-      : null;
-    const watchingCount  = (library.watchingItems || []).length;
-    const waitingCount   = (library.waitingItems  || []).length;
-    const watchlistCount = library.watchlist.length;
-    const watchedCount   = library.watched.length;
-    return { total, movies, tv, anime, avgRating, watchingCount, waitingCount, watchlistCount, watchedCount };
-  }, [allItems, library.ratings, library.watchingItems, library.waitingItems, library.watchlist.length, library.watched.length]);
-
-  const shuffle = () => {
-    if (!sortedItems.length) return;
-    setRandomPick(sortedItems[Math.floor(Math.random() * sortedItems.length)]);
-  };
-
-  const sortLabels: Record<CatalogSort, string> = {
-    added: "Date Added", title: "Title A→Z", year: "Year", rating: "Rating",
-  };
-
-  const TABS: Array<{ key: CatalogTab; label: string; count: number }> = [
-    { key: "all",       label: "All",       count: allItems.length },
-    { key: "watchlist", label: "Watchlist", count: library.watchlist.length },
-    { key: "watching",  label: "Watching",  count: (library.watchingItems || []).length },
-    { key: "waiting",   label: "Waiting",   count: (library.waitingItems  || []).length },
-    { key: "watched",   label: "Watched",   count: library.watched.length },
-  ];
-
-  return (
-    <div className="pb-8">
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          LAYER 1 + LAYER 2 — HEADER ZONE
-          Bleeds to full width via negative margins, contains:
-            • Rotating movie-quote watermark background (replaces poster mosaic)
-            • Page title, library count, subtitle, quote, actions  (Layer 1)
-            • Premium tab row                                       (Layer 2)
-          ═══════════════════════════════════════════════════════════════════ */}
-      <div className="relative -mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14 mb-0 overflow-hidden" style={{ marginBottom: 0 }}>
-
-        {/* ── Deep dark base ── */}
-        <div className="absolute inset-0 bg-[#07080d]" aria-hidden="true" />
-        {/* Gold radial glow at top-center */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_0%,rgba(239,180,63,0.07),transparent_70%)]" aria-hidden="true" />
-        {/* Bottom fade into page */}
-        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#07080d] to-transparent" aria-hidden="true" />
-
-        {/* ── LAYER 1: Title + Stats + Actions ── */}
-        <div className="relative z-10 px-3 sm:px-5 lg:px-10 xl:px-14 pt-2 sm:pt-6 pb-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:items-end sm:gap-4">
-
-            {/* Title block */}
-            <div>
-              <div className="flex items-baseline gap-2.5">
-                <h1 className="text-[20px] font-black tracking-[-0.04em] text-white leading-none sm:text-[30px] lg:text-[34px]">
-                  My Library
-                </h1>
-                <span className="mb-0.5 rounded-[6px] bg-white/8 px-2 py-[3px] text-[11px] font-bold tabular-nums text-white/45 leading-none">
-                  {stats.total}
-                </span>
-              </div>
-              <p className="mt-1 hidden text-[11px] tracking-wide text-white/38 sm:mt-1.5 sm:block sm:text-[12px]">
-                {[
-                  stats.movies > 0 && `${stats.movies} film${stats.movies !== 1 ? "s" : ""}`,
-                  stats.tv > 0 && `${stats.tv} show${stats.tv !== 1 ? "s" : ""}`,
-                  stats.anime > 0 && `${stats.anime} anime`,
-                  stats.avgRating != null && `★ ${stats.avgRating.toFixed(1)} avg`,
-                ]
-                  .filter(Boolean)
-                  .join("  ·  ")}
-              </p>
-            </div>
-
-            {/* Action buttons — Sync button removed */}
-            <div className="flex items-center gap-2">
-              {onRepair && (
-                <button
-                  onClick={onRepair}
-                  disabled={repairing}
-                  title={repairing
-                    ? `Repairing ${repairProgress?.done ?? 0} / ${repairProgress?.total ?? 0}`
-                    : "Refetch broken entries from TMDB"}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-emerald-400/30 bg-emerald-400/10 px-3 text-[11px] font-semibold text-emerald-300 backdrop-blur-sm transition hover:bg-emerald-400/20 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <Wrench size={11} className={repairing ? "animate-spin" : ""} />
-                  <span className="hidden sm:inline">
-                    {repairing
-                      ? `Repairing ${repairProgress?.done ?? 0}/${repairProgress?.total ?? 0}`
-                      : "Repair"}
-                  </span>
-                </button>
-              )}
-              <button
-                onClick={onExport}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-white/10 bg-white/[0.05] px-3 text-[11px] font-medium text-white/55 backdrop-blur-sm transition hover:bg-white/[0.09] hover:text-white"
-              >
-                <FileUp size={11} />
-                <span className="hidden sm:inline">Export</span>
-              </button>
-              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] bg-[#e8a020] px-3 text-[11px] font-bold text-black transition hover:brightness-110 active:scale-[0.98]">
-                <FileDown size={11} />
-                <span>Import</span>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.currentTarget.value = ""; }}
-                />
-              </label>
-            </div>
-          </div>
-        </div>
-
-        {/* ── LAYER 2: Premium Tab Row ── */}
-        <div className="relative z-10 px-3 sm:px-5 lg:px-10 xl:px-14 mt-1.5 sm:mt-5">
-          <div className="flex items-end overflow-x-auto [scrollbar-width:none]">
-            {TABS.map(({ key, label, count }) => {
-              const isActive = tab === key;
-              const badgeActive =
-                key === "watching"
-                  ? "bg-cyan-500/22 text-cyan-400"
-                  : key === "waiting"
-                  ? "bg-amber-500/22 text-amber-400"
-                  : key === "watched"
-                  ? "bg-white/14 text-white/60"
-                  : "bg-[#e8a020]/22 text-[#e8a020]";
-              const accentLine =
-                key === "watching"
-                  ? "bg-cyan-400"
-                  : key === "waiting"
-                  ? "bg-amber-400"
-                  : key === "watched"
-                  ? "bg-white/40"
-                  : "bg-[#e8a020]";
-              return (
-                <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  className={cn(
-                    "relative flex shrink-0 items-center gap-1.5 px-3 pb-3.5 pt-2.5 text-[13px] transition-all duration-200 sm:px-4",
-                    isActive
-                      ? "font-semibold text-white"
-                      : "font-medium text-white/52 hover:text-white/75",
-                  )}
-                >
-                  <span>{label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-[5px] py-[1.5px] text-[11px] font-semibold leading-none tabular-nums transition-colors duration-200",
-                      isActive ? badgeActive : "bg-white/5 text-white/22",
-                    )}
-                  >
-                    {count}
-                  </span>
-                  {isActive && (
-                    <motion.div
-                      layoutId="catalog-tab-indicator"
-                      className={cn("absolute inset-x-0 bottom-0 h-[3px] rounded-t-sm", accentLine)}
-                      transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          {/* Tab bottom border — barely visible rule */}
-          <div className="h-px bg-white/[0.07]" />
-        </div>
-      </div>
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          LAYER 3 — STICKY CONTROL BAR
-          Sticks below the global nav (top-16 = 64px) on scroll.
-          Two rows:
-            Row 1 — search · shuffle · view-toggle
-            Row 2 — sort · type-filter chips
-          ═══════════════════════════════════════════════════════════════════ */}
-      {/* Sticky control bar — offset adjusted for mobile top bar (≈55px) vs desktop nav (64px) */}
-      <div className="sticky top-[55px] md:top-16 z-30 -mx-3 sm:-mx-5 lg:-mx-10 xl:-mx-14 border-b border-white/[0.055] bg-[#07080d]/95 px-3 py-2.5 backdrop-blur-xl sm:px-5 lg:px-10 xl:px-14">
-
-        {/* Row 1: Search + shuffle + view toggle */}
-        <div className="flex items-center gap-2">
-          {/* Search */}
-          <div className="relative min-w-[130px] flex-1 sm:max-w-[300px]">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/28" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search library…"
-              className="h-8 w-full rounded-[9px] border border-white/8 bg-white/[0.04] pl-8 pr-8 text-[12px] text-white placeholder-white/22 outline-none transition focus:border-white/18 focus:bg-white/[0.07]"
-            />
-            {query && (
-              <button
-                onClick={() => setQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/28 transition hover:text-white/65"
-              >
-                <X size={11} />
-              </button>
-            )}
-          </div>
-
-          {/* Shuffle */}
-          <button
-            onClick={shuffle}
-            title="Random pick"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-white/8 bg-white/[0.03] text-white/42 transition hover:bg-white/[0.07] hover:text-[#e8a020]"
-          >
-            <RefreshCw size={13} />
-          </button>
-
-          {/* View mode toggle */}
-          <div className="flex shrink-0 overflow-hidden rounded-[9px] border border-white/8 bg-white/[0.02]">
-            {([["grid", "⊞"], ["list", "≡"], ["rail", "⋯"]] as const).map(([mode, icon]) => (
-              <button
-                key={mode}
-                onClick={() => setViewMode(mode as CatalogView)}
-                className={cn(
-                  "px-2.5 py-1.5 text-[13px] transition",
-                  viewMode === mode ? "bg-white/12 text-white" : "text-white/35 hover:text-white/65",
-                  mode === "rail" ? "hidden sm:block" : "",
-                )}
-              >
-                {icon}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Row 2: Sort + media filter chips
-            ── Sort sits OUTSIDE the scrollable container so its dropdown
-               is not clipped by overflow-x-auto (fixed the "can't pick
-               Date Added/Rating" bug). Only the filter chips scroll. */}
-        <div className="mt-1.5 flex items-center gap-2">
-          {/* Sort dropdown — isolated in a non-overflowing container */}
-          <div className="relative shrink-0">
-            <button
-              onClick={() => setShowSortMenu((v) => !v)}
-              aria-haspopup="listbox"
-              aria-expanded={showSortMenu}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-[9px] border px-2.5 text-[11.5px] font-semibold transition",
-                showSortMenu
-                  ? "border-[#e8a020]/40 bg-[#e8a020]/10 text-[#e8a020]"
-                  : "border-white/10 bg-white/[0.04] text-white/65 hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
-              )}
-            >
-              <ArrowUpDown size={11} className="opacity-70" />
-              <span className="uppercase tracking-wide">{sortLabels[sortBy]}</span>
-              <ChevronDown
-                size={11}
-                className={cn("transition-transform duration-200 opacity-70", showSortMenu && "rotate-180")}
-              />
-            </button>
-
-            {showSortMenu && (
-              <>
-                {/* Click-away backdrop */}
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowSortMenu(false)}
-                  aria-hidden="true"
-                />
-                <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                  role="listbox"
-                  className="absolute left-0 top-full z-50 mt-1.5 w-[184px] overflow-hidden rounded-[12px] border border-white/10 bg-[#0d0f15]/95 py-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl"
-                >
-                  <div className="px-3 pb-1 pt-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-white/32">
-                    Sort by
-                  </div>
-                  {(Object.entries(sortLabels) as Array<[CatalogSort, string]>).map(([key, label]) => {
-                    const active = sortBy === key;
-                    return (
-                      <button
-                        key={key}
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => { setSortBy(key); setShowSortMenu(false); }}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12.5px] transition",
-                          active
-                            ? "bg-[#e8a020]/10 text-[#e8a020] font-semibold"
-                            : "text-white/70 hover:bg-white/[0.06] hover:text-white"
-                        )}
-                      >
-                        <span>{label}</span>
-                        {active && <Check size={12} strokeWidth={3} />}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              </>
-            )}
-          </div>
-
-          {/* Divider */}
-          <div className="h-4 w-px shrink-0 bg-white/10" />
-
-          {/* Media type filter chips — this half scrolls */}
-          <div className="flex flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            {(["all", "movie", "tv", "anime"] as const).map((type) => {
-              const active = mediaFilter === type;
-              return (
-                <button
-                  key={type}
-                  onClick={() => setMediaFilter(type)}
-                  className={cn(
-                    "shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-all duration-150",
-                    active
-                      ? "border-white/20 bg-white/15 text-white shadow-[0_1px_0_rgba(255,255,255,0.06)_inset]"
-                      : "border-transparent text-white/42 hover:bg-white/[0.06] hover:text-white/80",
-                  )}
-                >
-                  {type === "all" ? "All" : type === "movie" ? "Films" : type === "tv" ? "TV Shows" : "Anime"}
-                </button>
-              );
-            })}
-
-            {/* Clear filters — appears when any non-default filter is active */}
-            {(mediaFilter !== "all" || sortBy !== "added" || query) && (
-              <button
-                onClick={() => { setMediaFilter("all"); setSortBy("added"); setQuery(""); }}
-                className="ml-1 shrink-0 rounded-full border border-white/10 bg-transparent px-2.5 py-1 text-[10.5px] font-medium text-white/40 transition hover:border-white/20 hover:text-white/75"
-                title="Reset sort & filters"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          RANDOM PICK BANNER
-          ═══════════════════════════════════════════════════════════════════ */}
-      <AnimatePresence>
-        {randomPick && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mt-4 overflow-hidden rounded-[14px] border border-[#e8a020]/22 bg-[#e8a020]/7"
-          >
-            <div className="flex items-center gap-3 px-4 py-3">
-              <div className="h-14 w-10 shrink-0 overflow-hidden rounded-[7px] bg-white/10">
-                {randomPick.posterPath
-                  ? <img src={`${POSTER_BASE}${randomPick.posterPath}`} alt={randomPick.title} className="h-full w-full object-cover" />
-                  : <div className="flex h-full w-full items-center justify-center"><Film size={13} className="text-white/20" /></div>}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e8a020]/65">Tonight's Pick</p>
-                <p className="truncate text-[14px] font-bold text-white">{randomPick.title}</p>
-                <p className="mt-0.5 text-[11px] text-white/40">{randomPick.year} · {randomPick.mediaType === "tv" ? "TV Show" : "Movie"}</p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <button
-                  onClick={() => { onOpen(randomPick, randomPick.mediaType); setRandomPick(null); }}
-                  className="rounded-[8px] bg-[#e8a020] px-3 py-1.5 text-[11px] font-bold text-black transition hover:brightness-110"
-                >
-                  Open
-                </button>
-                <button
-                  onClick={shuffle}
-                  className="rounded-[8px] border border-white/10 bg-white/[0.05] p-1.5 text-white/45 transition hover:text-white"
-                >
-                  <RefreshCw size={12} />
-                </button>
-                <button
-                  onClick={() => setRandomPick(null)}
-                  className="rounded-[8px] border border-white/10 bg-white/[0.05] p-1.5 text-white/32 transition hover:text-white"
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          GRID SUMMARY LINE — shows count + sort label for context
-          ═══════════════════════════════════════════════════════════════════ */}
-      {sortedItems.length > 0 && (
-        <div className="mt-4 mb-3 flex items-center justify-between gap-3">
-          <p className="text-[11.5px] tabular-nums text-white/35">
-            <span className="font-semibold text-white/65">{sortedItems.length}</span>
-            <span className="text-white/25">
-              {sortedItems.length === allItems.length
-                ? ` title${sortedItems.length !== 1 ? "s" : ""}`
-                : ` of ${allItems.length}`}
-            </span>
-            {query && <span className="ml-1.5 rounded-md bg-white/5 px-1.5 py-0.5 text-[10.5px] text-white/55">"{query}"</span>}
-            {mediaFilter !== "all" && (
-              <span className="ml-1.5 rounded-md bg-white/5 px-1.5 py-0.5 text-[10.5px] text-white/55">
-                {mediaFilter === "movie" ? "Films" : mediaFilter === "tv" ? "TV Shows" : "Anime"}
-              </span>
-            )}
-          </p>
-          <p className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-white/30">
-            <ArrowUpDown size={10} className="opacity-60" />
-            {sortLabels[sortBy]}
-          </p>
-        </div>
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════════════
-          CONTENT AREA — grid / list / rail
-          ═══════════════════════════════════════════════════════════════════ */}
-      {sortedItems.length === 0 ? (
-        tab === "waiting" && !query ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/10 ring-1 ring-amber-500/20">
-              <span className="text-3xl">⏳</span>
-            </div>
-            <p className="text-[16px] font-bold text-white/55">Nothing waiting yet</p>
-            <p className="mt-2 max-w-[260px] text-[12px] leading-relaxed text-white/28">
-              Use <span className="font-semibold text-amber-400/60">Waiting</span> for titles that aren't out yet,
-              or ones you want to save for the right moment.
-            </p>
-            <p className="mt-3 text-[11px] text-white/18">
-              Tap <span className="font-semibold text-white/30">⏳ Waiting</span> on any card to move it here.
-            </p>
-          </div>
-        ) : (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="mb-4 text-5xl opacity-12">🎬</div>
-          <p className="text-[15px] font-semibold text-white/42">
-            {query
-              ? `No results for "${query}"`
-              : tab === "all"
-              ? "Your library is empty"
-              : `No ${tab} titles`}
-          </p>
-          <p className="mt-1.5 text-[13px] text-white/26">
-            {query
-              ? "Try a different search term"
-              : "Add movies and shows from the Home or Search tabs"}
-          </p>
-        </div>
-        )
-      ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-          {sortedItems.map((item) => {
-            const k = keyFor(item);
-            return (
-              <CatalogGridCard
-                key={k}
-                item={item}
-                status={item.status}
-                userRating={library.ratings[k]}
-                onOpen={() => onOpen(item, item.mediaType)}
-                onToggleWatchlist={() => onToggleWatchlist(item, item.mediaType)}
-                onToggleWatched={() => onToggleWatched(item, item.mediaType)}
-                onWatching={() => onAddToWatching(item, item.mediaType)}
-                onWaiting={() => onAddToWaiting(item, item.mediaType)}
-                onRemove={() => onRemoveFromLibrary(item, item.mediaType)}
-              />
-            );
-          })}
-        </div>
-      ) : viewMode === "list" ? (
-        <div className="space-y-0">
-          {sortedItems.map((item) => {
-            const k = keyFor(item);
-            const watchData = item.mediaType === "tv" && library.watching[String(item.id)];
-            const progress = watchData
-              ? { season: watchData.season, watchedEpisodes: (watchData.watchedEpisodesBySeason?.[String(watchData.season)] || []).length }
-              : undefined;
-            return (
-              <CatalogListRow
-                key={k}
-                item={item}
-                status={item.status}
-                userRating={library.ratings[k]}
-                watching={progress}
-                onOpen={() => onOpen(item, item.mediaType)}
-                onToggleWatchlist={() => onToggleWatchlist(item, item.mediaType)}
-                onToggleWatched={() => onToggleWatched(item, item.mediaType)}
-                onWatching={() => onAddToWatching(item, item.mediaType)}
-                onWaiting={() => onAddToWaiting(item, item.mediaType)}
-                onRemove={() => onRemoveFromLibrary(item, item.mediaType)}
-              />
-            );
-          })}
-        </div>
-      ) : (
-        /* Rail view — grouped by status when tab === "all" */
-        <div className="space-y-10">
-          {tab === "all" ? (
-            <>
-              {(library.watchingItems || []).length > 0 && (
-                <Rail
-                  title="Watching"
-                  items={(library.watchingItems || []) as unknown as MediaItem[]}
-                  onOpen={(it, type) => onOpen(it as unknown as LibraryItem, type)}
-                  onToggleWatchlist={(it, type) => onToggleWatchlist(it as unknown as LibraryItem, type)}
-                  onToggleWatched={(it, type) => onToggleWatched(it as unknown as LibraryItem, type)}
-                  watchlistKeys={watchlistKeys}
-                  watchedKeys={watchedKeys}
-                  ratings={library.ratings}
-                  largeCards
-                />
-              )}
-              {(library.waitingItems || []).length > 0 && (
-                <Rail
-                  title="Waiting"
-                  items={(library.waitingItems || []) as unknown as MediaItem[]}
-                  onOpen={(it, type) => onOpen(it as unknown as LibraryItem, type)}
-                  onToggleWatchlist={(it, type) => onToggleWatchlist(it as unknown as LibraryItem, type)}
-                  onToggleWatched={(it, type) => onToggleWatched(it as unknown as LibraryItem, type)}
-                  watchlistKeys={watchlistKeys}
-                  watchedKeys={watchedKeys}
-                  ratings={library.ratings}
-                  largeCards
-                />
-              )}
-              {library.watchlist.length > 0 && (
-                <Rail
-                  title="Watchlist"
-                  items={library.watchlist as unknown as MediaItem[]}
-                  onOpen={(it, type) => onOpen(it as unknown as LibraryItem, type)}
-                  onToggleWatchlist={(it, type) => onToggleWatchlist(it as unknown as LibraryItem, type)}
-                  onToggleWatched={(it, type) => onToggleWatched(it as unknown as LibraryItem, type)}
-                  watchlistKeys={watchlistKeys}
-                  watchedKeys={watchedKeys}
-                  ratings={library.ratings}
-                  largeCards
-                />
-              )}
-              {library.watched.length > 0 && (
-                <Rail
-                  title="Watched"
-                  items={library.watched as unknown as MediaItem[]}
-                  onOpen={(it, type) => onOpen(it as unknown as LibraryItem, type)}
-                  onToggleWatchlist={(it, type) => onToggleWatchlist(it as unknown as LibraryItem, type)}
-                  onToggleWatched={(it, type) => onToggleWatched(it as unknown as LibraryItem, type)}
-                  watchlistKeys={watchlistKeys}
-                  watchedKeys={watchedKeys}
-                  ratings={library.ratings}
-                  largeCards
-                />
-              )}
-            </>
-          ) : (
-            <Rail
-              title={TABS.find((t) => t.key === tab)?.label || ""}
-              items={sortedItems as unknown as MediaItem[]}
-              onOpen={(it, type) => onOpen(it as unknown as LibraryItem, type)}
-              onToggleWatchlist={(it, type) => onToggleWatchlist(it as unknown as LibraryItem, type)}
-              onToggleWatched={(it, type) => onToggleWatched(it as unknown as LibraryItem, type)}
-              watchlistKeys={watchlistKeys}
-              watchedKeys={watchedKeys}
-              ratings={library.ratings}
-              largeCards
-            />
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 
 // ── URL ↔ Tab mapping ──────────────────────────────────────────────────────────
@@ -3251,9 +2236,9 @@ export const TAB_TO_PATH: Record<string, string> = {
 export default function GoodFilmApp() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [appLanguage, setAppLanguage] = useState<AppLanguage>(loadLanguage);
+  const [appLanguage] = useState<AppLanguage>(loadLanguage);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsAnchorTop, setSettingsAnchorTop] = useState(88);
+  const [, setSettingsAnchorTop] = useState(88);
   const [authOpen, setAuthOpen] = useState(false);
   // Shared search overlay open state — controlled from both desktop TopPillNav and MobileTopBar
   const [searchOpen, setSearchOpen] = useState(false);
@@ -3303,13 +2288,11 @@ export default function GoodFilmApp() {
     const [latestMovies, setLatestMovies] = useState<MediaItem[]>([]);
   const [latestSeries, setLatestSeries] = useState<MediaItem[]>([]);
   const [actionMovies, setActionMovies] = useState<MediaItem[]>([]);
-  const [sciFiMovies, setSciFiMovies] = useState<MediaItem[]>([]);
   const [crimeThrillers, setCrimeThrillers] = useState<MediaItem[]>([]);
   const [romanceMovies, setRomanceMovies] = useState<MediaItem[]>([]);
   const [dramaSeries, setDramaSeries] = useState<MediaItem[]>([]);
-  const [actionAdventureTV, setActionAdventureTV] = useState<MediaItem[]>([]);
-  const [mysteryTV, setMysteryTV] = useState<MediaItem[]>([]);  const [awardWinningTV, setAwardWinningTV] = useState<MediaItem[]>([]);  const [becauseYouWatchedTitle, setBecauseYouWatchedTitle] = useState<string>("");
-  const [becauseYouWatchedItems, setBecauseYouWatchedItems] = useState<StreamingRowItem[]>([]);
+  const [mysteryTV, setMysteryTV] = useState<MediaItem[]>([]);  const [awardWinningTV, setAwardWinningTV] = useState<MediaItem[]>([]);  const [, setBecauseYouWatchedTitle] = useState<string>("");
+  const [, setBecauseYouWatchedItems] = useState<StreamingRowItem[]>([]);
   // Extra movie genres
   const [horrorMovies, setHorrorMovies] = useState<MediaItem[]>([]);
   const [comedyMovies, setComedyMovies] = useState<MediaItem[]>([]);
@@ -3317,26 +2300,12 @@ export default function GoodFilmApp() {
   const [familyMovies, setFamilyMovies] = useState<MediaItem[]>([]);
   const [animationMovies, setAnimationMovies] = useState<MediaItem[]>([]);
   const [thrillerMovies, setThrillerMovies] = useState<MediaItem[]>([]);
-  const [historyMovies, setHistoryMovies] = useState<MediaItem[]>([]);
-  const [westernMovies, setWesternMovies] = useState<MediaItem[]>([]);
-  const [musicMovies, setMusicMovies] = useState<MediaItem[]>([]);
   const [warMovies, setWarMovies] = useState<MediaItem[]>([]);
   // Extra TV genres
   const [realityTV, setRealityTV] = useState<MediaItem[]>([]);
-  const [documentaryTV, setDocumentaryTV] = useState<MediaItem[]>([]);
   const [kidsTV, setKidsTV] = useState<MediaItem[]>([]);
-  const [warPoliticsTV, setWarPoliticsTV] = useState<MediaItem[]>([]);
-  const [familyTV, setFamilyTV] = useState<MediaItem[]>([]);
   const [talkShowTV, setTalkShowTV] = useState<MediaItem[]>([]);
   const [netflixOriginals, setNetflixOriginals] = useState<MediaItem[]>([]);
-  const [koreanDramaTV, setKoreanDramaTV]   = useState<MediaItem[]>([]);
-  const [britishTV, setBritishTV]           = useState<MediaItem[]>([]);
-  const [primeVideoTV, setPrimeVideoTV]     = useState<MediaItem[]>([]);
-  const [hboTV, setHboTV]                   = useState<MediaItem[]>([]);
-  const [romanceTV, setRomanceTV]           = useState<MediaItem[]>([]);
-  const [turkishTV, setTurkishTV]           = useState<MediaItem[]>([]);
-  const [superheroTV, setSuperheroTV]       = useState<MediaItem[]>([]);
-  const [spanishTV, setSpanishTV]           = useState<MediaItem[]>([]);
   const [topRatedMovies, setTopRatedMovies] = useState<MediaItem[]>([]);
   // Letterboxd community picks (resolved to TMDb)
   const [letterboxdPopular, setLetterboxdPopular] = useState<MediaItem[]>([]);
@@ -3348,19 +2317,9 @@ export default function GoodFilmApp() {
   const [letterboxdComedy, setLetterboxdComedy] = useState<MediaItem[]>([]);
   const [letterboxd2020s, setLetterboxd2020s] = useState<MediaItem[]>([]);
   const [letterboxd2010s, setLetterboxd2010s] = useState<MediaItem[]>([]);
-  const [letterboxdTop250Fans, setLetterboxdTop250Fans] = useState<MediaItem[]>([]);
-  const [letterboxdMustWatch, setLetterboxdMustWatch] = useState<MediaItem[]>([]);
-  const [letterboxd1001Movies, setLetterboxd1001Movies] = useState<MediaItem[]>([]);
-  const [letterboxdTop250Horror, setLetterboxdTop250Horror] = useState<MediaItem[]>([]);
-  const [letterboxdTop250SciFi, setLetterboxdTop250SciFi] = useState<MediaItem[]>([]);
-  const [letterboxdTVShows, setLetterboxdTVShows] = useState<MediaItem[]>([]);
 
-  const [animeView, setAnimeView]     = useState<"grid" | "list">("grid");
-  const [animeSort, setAnimeSort]     = useState<"popular" | "toprated" | "latest" | "movies">("popular");
-  const [animeSearch, setAnimeSearch] = useState<string>("");
 
   // ── TV Tracker tab state ──────────────────────────────────────────────────
-  const [tvDiscoveryGenre, setTvDiscoveryGenre] = useState<string>("all");
 
   // ── Anime tab discovery state ─────────────────────────────────────────────
   const [trendingAnime,       setTrendingAnime]       = useState<MediaItem[]>([]);
@@ -3368,7 +2327,7 @@ export default function GoodFilmApp() {
   const [airingAnime,         setAiringAnime]         = useState<MediaItem[]>([]);
 
   const [animeMovies,         setAnimeMovies]         = useState<MediaItem[]>([]);
-  const [animeDiscoveryGenre, setAnimeDiscoveryGenre] = useState<string>("all");
+  const [animeDiscoveryGenre] = useState<string>("all");
   const [animeLoaded, setAnimeLoaded] = useState(false);
   const [actionAnime,    setActionAnime]    = useState<MediaItem[]>([]);
   const [romanceAnime,   setRomanceAnime]   = useState<MediaItem[]>([]);
@@ -3390,9 +2349,7 @@ export default function GoodFilmApp() {
 
   const [homeError, setHomeError] = useState<string | null>(null);
   const { results: searchResults, loading: searchLoading, error: searchError } = useMultiSearch(search);
-  const [bulkLinking, setBulkLinking] = useState(false);
-  const [repairing, setRepairing] = useState(false);
-  const [repairProgress, setRepairProgress] = useState<{ done: number; total: number; fixed: number }>({ done: 0, total: 0, fixed: 0 });
+  const [] = useState<{ done: number; total: number; fixed: number }>({ done: 0, total: 0, fixed: 0 });
 
   useEffect(() => {
     setLibrary(loadLibrary());
@@ -3528,112 +2485,77 @@ export default function GoodFilmApp() {
     return () => window.removeEventListener("library-updated", handler);
   }, []);
 
+  // Home data loads in waves so the screen is usable fast: the first rows (and the
+  // hero pick) render as soon as their few requests land, the remaining ~40 rows
+  // fill in progressively in page order. One failing list no longer blanks the page.
+  const homeLoadedAt = useRef(0);
+  const homeLoading = useRef(false);
   const refreshHomeData = useCallback(() => {
-    Promise.all([
-      tmdbFetch<{ results: MediaItem[] }>("/trending/movie/week"),
-      tmdbFetch<{ results: MediaItem[] }>("/movie/popular"),
-      tmdbFetch<{ results: MediaItem[] }>("/movie/top_rated"),
-      tmdbFetch<{ results: MediaItem[] }>("/tv/popular"),
-      tmdbFetch<{ results: MediaItem[] }>("/tv/top_rated"),      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 80, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 18, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10765, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 16, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 35, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { sort_by: "release_date.desc", page: 1, "vote_count.gte": 20 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { sort_by: "first_air_date.desc", page: 1, "vote_count.gte": 10 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 28, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 878, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 80, with_keywords: 10364, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10749, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 18, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10759, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 9648, sort_by: "popularity.desc", page: 1 }),      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 18, sort_by: "vote_average.desc", "vote_count.gte": 300, page: 1 }),
-      // Extra movie genres
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 27, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 35, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 99, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10751, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 16, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 53, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 36, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 37, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10402, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10752, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/movie/top_rated", { page: 1 }),
-      // Extra TV genres
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10764, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 99, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10762, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10768, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10751, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10767, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_networks: 213, sort_by: "popularity.desc", page: 1 }),
-      // Curated TV by origin / network
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_original_language: "ko", with_genres: 18, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_origin_country: "GB", sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_networks: 1024, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_networks: 49, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10749, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_original_language: "tr", with_genres: 18, sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_keywords: "9715", sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_original_language: "es", sort_by: "popularity.desc", page: 1 }),
-      tmdbFetch<{ results: MediaItem[] }>("/trending/movie/day"),
-    ])
-      .then(([trending, movies, topMovies, tv, topTv, crime, drama, scifiFantasy, animation, comedy, latestMovieResults, latestTvResults, actionGenre, sciFiGenre, crimeThrillerGenre, romanceGenre, dramaSeriesGenre, actionAdventureGenre, mysteryGenre, awardWinningGenre,
-        horrorGenre, comedyMovieGenre, docMovieGenre, familyMovieGenre, animMovieGenre, thrillerMovieGenre, historyMovieGenre, westernMovieGenre, musicMovieGenre, warMovieGenre, topRatedMovieGenre,
-        realityTVGenre, docTVGenre, kidsTVGenre, warPoliticsTVGenre, familyTVGenre, talkTVGenre, netflixOriginalsGenre,
-        koreanDramaGenre, britishTVGenre, primeVideoGenre, hboGenre, romanceTVGenre, turkishTVGenre, superheroTVGenre, spanishTVGenre, trendingDayGenre]) => {
-        setTrendingMovies(uniqueMediaItems((trending.results || []).slice(0, 24), "movie").slice(0, 18));
-        setPopularMovies(uniqueMediaItems((movies.results || []).slice(0, 24), "movie").slice(0, 18));
-        setFanFavorites(uniqueMediaItems((topMovies.results || []).slice(0, 24), "movie").slice(0, 18));
-        setPopularSeries(uniqueMediaItems((tv.results || []).slice(0, 24), "tv").slice(0, 18));
-        setTopRatedTV(uniqueMediaItems((topTv.results || []).slice(0, 24), "tv").slice(0, 18));
-        setCrimeTV(uniqueMediaItems((crime.results || []).slice(0, 24), "tv").slice(0, 18));
-        setDramaTV(uniqueMediaItems((drama.results || []).slice(0, 24), "tv").slice(0, 18));
-        setSciFiFantasyTV(uniqueMediaItems((scifiFantasy.results || []).slice(0, 24), "tv").slice(0, 18));
-        setAnimationTV(uniqueMediaItems((animation.results || []).slice(0, 24), "tv").slice(0, 18));
-        setComedyTV(uniqueMediaItems((comedy.results || []).slice(0, 24), "tv").slice(0, 18));        setLatestMovies(uniqueMediaItems((latestMovieResults.results || []).slice(0, 24), "movie").slice(0, 18));
-        setLatestSeries(uniqueMediaItems((latestTvResults.results || []).slice(0, 24), "tv").slice(0, 18));
-        setActionMovies(uniqueMediaItems((actionGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setSciFiMovies(uniqueMediaItems((sciFiGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setCrimeThrillers(uniqueMediaItems((crimeThrillerGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setRomanceMovies(uniqueMediaItems((romanceGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setDramaSeries(uniqueMediaItems((dramaSeriesGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setActionAdventureTV(uniqueMediaItems((actionAdventureGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setMysteryTV(uniqueMediaItems((mysteryGenre.results || []).slice(0, 24), "tv").slice(0, 18));        setAwardWinningTV(uniqueMediaItems((awardWinningGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        // Extra movie genres
-        setHorrorMovies(uniqueMediaItems((horrorGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setComedyMovies(uniqueMediaItems((comedyMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setDocumentaryMovies(uniqueMediaItems((docMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setFamilyMovies(uniqueMediaItems((familyMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setAnimationMovies(uniqueMediaItems((animMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setThrillerMovies(uniqueMediaItems((thrillerMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setHistoryMovies(uniqueMediaItems((historyMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setWesternMovies(uniqueMediaItems((westernMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setMusicMovies(uniqueMediaItems((musicMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setWarMovies(uniqueMediaItems((warMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setTopRatedMovies(uniqueMediaItems((topRatedMovieGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        // Extra TV genres
-        setRealityTV(uniqueMediaItems((realityTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setDocumentaryTV(uniqueMediaItems((docTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setKidsTV(uniqueMediaItems((kidsTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setWarPoliticsTV(uniqueMediaItems((warPoliticsTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setFamilyTV(uniqueMediaItems((familyTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setTalkShowTV(uniqueMediaItems((talkTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setNetflixOriginals(uniqueMediaItems((netflixOriginalsGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setKoreanDramaTV(uniqueMediaItems((koreanDramaGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setBritishTV(uniqueMediaItems((britishTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setPrimeVideoTV(uniqueMediaItems((primeVideoGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setHboTV(uniqueMediaItems((hboGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setRomanceTV(uniqueMediaItems((romanceTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setTurkishTV(uniqueMediaItems((turkishTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setSuperheroTV(uniqueMediaItems((superheroTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setSpanishTV(uniqueMediaItems((spanishTVGenre.results || []).slice(0, 24), "tv").slice(0, 18));
-        setTrendingToday(uniqueMediaItems((trendingDayGenre.results || []).slice(0, 24), "movie").slice(0, 18));
-        setFeatured((trending.results || [])[1] || (movies.results || [])[0] || null);
-        setHomeError(null);
-      })
-      .catch(() => setHomeError("TMDB data failed to load. Add your bearer token or API key at the top of the file."));
+    // Focus / tab-switch / interval all call this; skip if data is fresh or a load is running.
+    if (homeLoading.current || Date.now() - homeLoadedAt.current < 240_000) return;
+    homeLoading.current = true;
+
+    type HomeRowLoad = { load: () => Promise<{ results: MediaItem[] }>; apply: (r: MediaItem[]) => void };
+    const rowLoads: HomeRowLoad[] = [
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/trending/movie/week"), apply: (r) => setTrendingMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // trending
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/movie/popular"), apply: (r) => setPopularMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // movies
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/movie/top_rated"), apply: (r) => setFanFavorites(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // topMovies
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/tv/popular"), apply: (r) => setPopularSeries(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // tv
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/tv/top_rated"), apply: (r) => setTopRatedTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // topTv
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 80, sort_by: "popularity.desc", page: 1 }), apply: (r) => setCrimeTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // crime
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 18, sort_by: "popularity.desc", page: 1 }), apply: (r) => setDramaTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // drama
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10765, sort_by: "popularity.desc", page: 1 }), apply: (r) => setSciFiFantasyTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // scifiFantasy
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 16, sort_by: "popularity.desc", page: 1 }), apply: (r) => setAnimationTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // animation
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 35, sort_by: "popularity.desc", page: 1 }), apply: (r) => setComedyTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // comedy
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { sort_by: "release_date.desc", page: 1, "vote_count.gte": 20 }), apply: (r) => setLatestMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // latestMovieResults
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { sort_by: "first_air_date.desc", page: 1, "vote_count.gte": 10 }), apply: (r) => setLatestSeries(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // latestTvResults
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 28, sort_by: "popularity.desc", page: 1 }), apply: (r) => setActionMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // actionGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 80, with_keywords: 10364, sort_by: "popularity.desc", page: 1 }), apply: (r) => setCrimeThrillers(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // crimeThrillerGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10749, sort_by: "popularity.desc", page: 1 }), apply: (r) => setRomanceMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // romanceGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 18, sort_by: "popularity.desc", page: 1 }), apply: (r) => setDramaSeries(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // dramaSeriesGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 9648, sort_by: "popularity.desc", page: 1 }), apply: (r) => setMysteryTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // mysteryGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 18, sort_by: "vote_average.desc", "vote_count.gte": 300, page: 1 }), apply: (r) => setAwardWinningTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // awardWinningGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 27, sort_by: "popularity.desc", page: 1 }), apply: (r) => setHorrorMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // horrorGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 35, sort_by: "popularity.desc", page: 1 }), apply: (r) => setComedyMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // comedyMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 99, sort_by: "popularity.desc", page: 1 }), apply: (r) => setDocumentaryMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // docMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10751, sort_by: "popularity.desc", page: 1 }), apply: (r) => setFamilyMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // familyMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 16, sort_by: "popularity.desc", page: 1 }), apply: (r) => setAnimationMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // animMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 53, sort_by: "popularity.desc", page: 1 }), apply: (r) => setThrillerMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // thrillerMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/movie", { with_genres: 10752, sort_by: "popularity.desc", page: 1 }), apply: (r) => setWarMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // warMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/movie/top_rated", { page: 1 }), apply: (r) => setTopRatedMovies(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // topRatedMovieGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10764, sort_by: "popularity.desc", page: 1 }), apply: (r) => setRealityTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // realityTVGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10762, sort_by: "popularity.desc", page: 1 }), apply: (r) => setKidsTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // kidsTVGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_genres: 10767, sort_by: "popularity.desc", page: 1 }), apply: (r) => setTalkShowTV(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // talkTVGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/discover/tv", { with_networks: 213, sort_by: "popularity.desc", page: 1 }), apply: (r) => setNetflixOriginals(uniqueMediaItems(r.slice(0, 24), "tv").slice(0, 18)) }, // netflixOriginalsGenre
+      { load: () => tmdbFetch<{ results: MediaItem[] }>("/trending/movie/day"), apply: (r) => setTrendingToday(uniqueMediaItems(r.slice(0, 24), "movie").slice(0, 18)) }, // trendingDayGenre
+    ];
+    const FIRST_WAVE = 6;   // trending, popular, top rated, series popular/top rated + first genre row
+    const CHUNK = 8;
+
+    // Start everything now (the limiter in tmdbFetch keeps order); apply in order as groups settle.
+    const pending = rowLoads.map((row) => row.load());
+    const applyGroup = async (from: number, to: number) => {
+      const settled = await Promise.allSettled(pending.slice(from, to));
+      settled.forEach((res, i) => {
+        if (res.status === "fulfilled") rowLoads[from + i].apply(res.value.results || []);
+      });
+      return settled;
+    };
+
+    (async () => {
+      const first = await applyGroup(0, FIRST_WAVE);
+      const trending = first[0].status === "fulfilled" ? first[0].value.results || [] : [];
+      const popular = first[1].status === "fulfilled" ? first[1].value.results || [] : [];
+      const pick = trending[1] || popular[0] || null;
+      if (pick) setFeatured(pick);
+      if (first.some((r) => r.status === "fulfilled")) setHomeError(null);
+      else setHomeError("TMDB data failed to load. Add your bearer token or API key at the top of the file.");
+
+      for (let i = FIRST_WAVE; i < rowLoads.length; i += CHUNK) {
+        await applyGroup(i, Math.min(i + CHUNK, rowLoads.length));
+      }
+      homeLoadedAt.current = Date.now();
+    })().finally(() => { homeLoading.current = false; });
   }, []);
 
   useEffect(() => {
@@ -3696,28 +2618,7 @@ export default function GoodFilmApp() {
       } catch { /* swallow */ }
     }, 2000); // 2s delay lets Wave 1 finish before we fire Wave 2
 
-    // Wave 3: new curated lists — staggered further to avoid relay pressure
-    const timer2 = window.setTimeout(async () => {
-      try {
-        const [fans, must, k1001, horror250, scifi250, tv] = await Promise.all([
-          fetchLetterboxdTop250MostFans(25),
-          fetchLetterboxdMustWatchMovies(25),
-          fetchLetterboxd1001Movies(30),
-          fetchLetterboxdTop250Horror(25),
-          fetchLetterboxdTop250SciFi(25),
-          fetchLetterboxdTVShows(25),
-        ]);
-        if (cancelled) return;
-        setLetterboxdTop250Fans(fans);
-        setLetterboxdMustWatch(must);
-        setLetterboxd1001Movies(k1001);
-        setLetterboxdTop250Horror(horror250);
-        setLetterboxdTop250SciFi(scifi250);
-        setLetterboxdTVShows(tv);
-      } catch { /* swallow */ }
-    }, 5000); // 5s after page load — well clear of Wave 2
-
-    return () => { cancelled = true; window.clearTimeout(timer); window.clearTimeout(timer2); };
+    return () => { cancelled = true; window.clearTimeout(timer); };
   }, []);
 
   const watchlistKeys = useMemo(() => new Set(library.watchlist.map(keyFor)), [library.watchlist]);
@@ -3825,86 +2726,8 @@ export default function GoodFilmApp() {
     { title: "Talk Shows", items: talkShowTV, mediaType: "tv" as MediaType },
   ]), [appLanguage, trendingMovies, latestMovies, popularSeries, fanFavorites, actionMovies, dramaSeries, awardWinningTV, horrorMovies, comedyMovies, topRatedMovies, sciFiFantasyTV, thrillerMovies, animationMovies, familyMovies, documentaryMovies, netflixOriginals, mysteryTV, realityTV, warMovies, romanceMovies, kidsTV, crimeThrillers, talkShowTV, letterboxdPopular, letterboxdPopularMonth, letterboxdTop250, letterboxdSightAndSound, letterboxdHorror, letterboxdAnimation, letterboxdComedy, letterboxd2020s, letterboxd2010s]);
 
-  const movieRows = useMemo(() => uniqueRowDefinitions([
-    { title: "🟠 Popular on Letterboxd", items: letterboxdPopular, mediaType: "movie" as MediaType },
-    { title: "🏆 Letterboxd Top 250", items: letterboxdTop250, mediaType: "movie" as MediaType },
-    { title: "📅 Letterboxd Popular This Month", items: letterboxdPopularMonth, mediaType: "movie" as MediaType },
-    { title: "🎞️ Sight & Sound 2022 Top 250", items: letterboxdSightAndSound, mediaType: "movie" as MediaType },
-    { title: tr(appLanguage, "latestMovies"), items: latestMovies, mediaType: "movie" as MediaType },
-    { title: tr(appLanguage, "popularMovies"), items: popularMovies, mediaType: "movie" as MediaType },
-    { title: tr(appLanguage, "trendingMovies"), items: trendingMovies, mediaType: "movie" as MediaType },
-    { title: "Top Rated Movies", items: topRatedMovies, mediaType: "movie" as MediaType },
-    { title: tr(appLanguage, "fanFavorites"), items: fanFavorites, mediaType: "movie" as MediaType },
-    { title: "🔥 Best of the 2020s", items: letterboxd2020s, mediaType: "movie" as MediaType },
-    { title: "⭐ Best of the 2010s", items: letterboxd2010s, mediaType: "movie" as MediaType },
-    { title: "Action Movies", items: actionMovies, mediaType: "movie" as MediaType },
-    { title: "Sci-Fi Movies", items: sciFiMovies, mediaType: "movie" as MediaType },
-    { title: "🔪 Letterboxd Best Horror", items: letterboxdHorror, mediaType: "movie" as MediaType },
-    { title: "💀 Letterboxd Top 250 Horror", items: letterboxdTop250Horror, mediaType: "movie" as MediaType },
-    { title: "Horror Movies", items: horrorMovies, mediaType: "movie" as MediaType },
-    { title: "😂 Letterboxd Best Comedy", items: letterboxdComedy, mediaType: "movie" as MediaType },
-    { title: "Comedy Movies", items: comedyMovies, mediaType: "movie" as MediaType },
-    { title: "🚀 Letterboxd Top 250 Sci-Fi", items: letterboxdTop250SciFi, mediaType: "movie" as MediaType },
-    { title: "Thriller Movies", items: thrillerMovies, mediaType: "movie" as MediaType },
-    { title: "Crime Thrillers", items: crimeThrillers, mediaType: "movie" as MediaType },
-    { title: "Romance Movies", items: romanceMovies, mediaType: "movie" as MediaType },
-    { title: "✨ Letterboxd Best Animation", items: letterboxdAnimation, mediaType: "movie" as MediaType },
-    { title: "Animation Movies", items: animationMovies, mediaType: "movie" as MediaType },
-    { title: "❤️ Must Watch Before You Die", items: letterboxdMustWatch, mediaType: "movie" as MediaType },
-    { title: "📚 1001 Movies to See", items: letterboxd1001Movies, mediaType: "movie" as MediaType },
-    { title: "👑 Most Loved on Letterboxd", items: letterboxdTop250Fans, mediaType: "movie" as MediaType },
-    { title: "Family Movies", items: familyMovies, mediaType: "movie" as MediaType },
-    { title: "Documentary Movies", items: documentaryMovies, mediaType: "movie" as MediaType },
-    { title: "History Movies", items: historyMovies, mediaType: "movie" as MediaType },
-    { title: "War Movies", items: warMovies, mediaType: "movie" as MediaType },
-    { title: "Western Movies", items: westernMovies, mediaType: "movie" as MediaType },
-    { title: "Music Movies", items: musicMovies, mediaType: "movie" as MediaType },
-  ]), [appLanguage, latestMovies, popularMovies, trendingMovies, fanFavorites, actionMovies, sciFiMovies, crimeThrillers, romanceMovies, topRatedMovies, horrorMovies, comedyMovies, thrillerMovies, animationMovies, familyMovies, documentaryMovies, historyMovies, warMovies, westernMovies, musicMovies, letterboxdPopular, letterboxdPopularMonth, letterboxdTop250, letterboxdSightAndSound, letterboxdHorror, letterboxdAnimation, letterboxdComedy, letterboxd2020s, letterboxd2010s, letterboxdTop250Fans, letterboxdMustWatch, letterboxd1001Movies, letterboxdTop250Horror, letterboxdTop250SciFi]);
 
-  const seriesRows = useMemo(() => uniqueRowDefinitions([
-    { title: tr(appLanguage, "latestSeries"), items: latestSeries, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "popularTVSeries"), items: popularSeries, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "topRatedTV"), items: topRatedTV, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "crimeTV"), items: crimeTV, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "dramaTV"), items: dramaTV, mediaType: "tv" as MediaType },
-    { title: "Drama Series", items: dramaSeries, mediaType: "tv" as MediaType },
-    { title: "Action & Adventure TV", items: actionAdventureTV, mediaType: "tv" as MediaType },
-    { title: "Mystery TV", items: mysteryTV, mediaType: "tv" as MediaType },
-    { title: "Award-Winning Drama", items: awardWinningTV, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "sciFiFantasyTV"), items: sciFiFantasyTV, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "animationTV"), items: animationTV, mediaType: "tv" as MediaType },
-    { title: tr(appLanguage, "comedyTV"), items: comedyTV, mediaType: "tv" as MediaType },
-    { title: "Reality TV", items: realityTV, mediaType: "tv" as MediaType },
-    { title: "Documentary Series", items: documentaryTV, mediaType: "tv" as MediaType },
-    { title: "Kids & Family TV", items: kidsTV, mediaType: "tv" as MediaType },
-    { title: "War & Politics", items: warPoliticsTV, mediaType: "tv" as MediaType },
-    { title: "Family TV", items: familyTV, mediaType: "tv" as MediaType },
-    { title: "Talk Shows", items: talkShowTV, mediaType: "tv" as MediaType },
-    { title: "Netflix Originals", items: netflixOriginals, mediaType: "tv" as MediaType },
-    { title: "🇰🇷 K-Drama", items: koreanDramaTV, mediaType: "tv" as MediaType },
-    { title: "🇬🇧 British TV", items: britishTV, mediaType: "tv" as MediaType },
-    { title: "📦 Amazon Prime Originals", items: primeVideoTV, mediaType: "tv" as MediaType },
-    { title: "🎬 HBO Originals", items: hboTV, mediaType: "tv" as MediaType },
-    { title: "💕 Romance Series", items: romanceTV, mediaType: "tv" as MediaType },
-    { title: "🇹🇷 Turkish Drama", items: turkishTV, mediaType: "tv" as MediaType },
-    { title: "🦸 Superhero Series", items: superheroTV, mediaType: "tv" as MediaType },
-    { title: "🇪🇸 Spanish Series", items: spanishTV, mediaType: "tv" as MediaType },
-    { title: "📺 Letterboxd Must-Watch TV", items: letterboxdTVShows, mediaType: "tv" as MediaType },
-  ]), [appLanguage, latestSeries, popularSeries, topRatedTV, crimeTV, dramaTV, dramaSeries, actionAdventureTV, mysteryTV, awardWinningTV, sciFiFantasyTV, animationTV, comedyTV, realityTV, documentaryTV, kidsTV, warPoliticsTV, familyTV, talkShowTV, netflixOriginals, koreanDramaTV, britishTV, primeVideoTV, hboTV, romanceTV, turkishTV, superheroTV, spanishTV, letterboxdTVShows]);
 
-  const streamingRows = useMemo(() => ([
-    { title: "Trending Now", items: toRowItems([...trendingMovies.slice(0, 8), ...popularSeries.slice(0, 8)], undefined, { badge: "Discovery" }) },
-    { title: "Trending Movies", items: toRowItems(trendingMovies, "movie", { badge: "Discovery" }) },
-    { title: "Trending Series", items: toRowItems(popularSeries, "tv", { badge: "Discovery" }) },
-    { title: "Popular on GoodFilm", items: toRowItems([...popularMovies.slice(0, 10), ...popularSeries.slice(0, 8)], undefined, { badge: "Discovery" }) },
-    { title: "Top Rated Movies", items: toRowItems(fanFavorites, "movie", { badge: "Discovery" }) },
-    { title: "Top Rated Series", items: toRowItems(topRatedTV, "tv", { badge: "Discovery" }) },
-    { title: "Action Movies", items: toRowItems(actionMovies, "movie", { badge: "Genre" }) },
-    { title: "Sci-Fi Movies", items: toRowItems(sciFiMovies, "movie", { badge: "Genre" }) },
-    { title: "Crime Thrillers", items: toRowItems(crimeThrillers, "movie", { badge: "Genre" }) },
-    { title: "Romance Movies", items: toRowItems(romanceMovies, "movie", { badge: "Genre" }) },
-    { title: "Drama Series", items: toRowItems(dramaSeries, "tv", { badge: "Genre" }) },
-  ]), [toRowItems, trendingMovies, popularSeries, popularMovies, fanFavorites, topRatedTV, actionMovies, sciFiMovies, crimeThrillers, romanceMovies, dramaSeries]);
 
   const dailyRecommendationSeed = useMemo(() => {
     const watchedMovies = library.watched.filter((item) => {
@@ -4099,20 +2922,6 @@ export default function GoodFilmApp() {
     });
   }, []);
 
-  const toggleFollowPerson = useCallback((person: { id: number; name: string; profilePath: string | null; knownFor: string }) => {
-    setLibrary((prev) => {
-      const current = prev.followedPeople ?? [];
-      const exists = current.some((p) => p.id === person.id);
-      const updated = {
-        ...prev,
-        followedPeople: exists
-          ? current.filter((p) => p.id !== person.id)
-          : [...current, person],
-      };
-      saveLibrary(updated);
-      return updated;
-    });
-  }, []);
 
   const renameCustomList = useCallback((id: string, name: string) => {
     setLibrary((prev) => {
@@ -4160,8 +2969,13 @@ export default function GoodFilmApp() {
 
   // ── Anime discovery fetch (TMDB) ──────────────────────────────────────────
 
+  // Anime lists are ~30 TMDB requests; only fetch them the first time the Anime tab
+  // is opened so they don't compete with Home for the request queue at launch.
+  const animeFetchStarted = useRef(false);
   useEffect(() => {
-    let cancelled = false;
+    if (activeTab !== "anime" || animeFetchStarted.current) return;
+    animeFetchStarted.current = true;
+    const cancelled = false;
     setAnimeLoaded(false);
     const tmdbAnime = async (sort: string, extra: Record<string, string> = {}, type: "tv" | "movie" = "tv") => {
       const pages = await Promise.allSettled([1, 2, 3].map(page =>
@@ -4191,8 +3005,7 @@ export default function GoodFilmApp() {
       tmdbAnime("popularity.desc",   { with_genres: "16,18" }).then(d    => { if (!cancelled) setDramaAnime(d.slice(0, 20)); }),
       tmdbAnime("vote_average.desc", { with_genres: "16", "vote_count.gte": "50" }, "movie").then(d => { if (!cancelled) setTopMovieAnime(d.slice(0, 20)); }),
     ]).then(() => { if (!cancelled) setAnimeLoaded(true); });
-    return () => { cancelled = true; };
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     // Restore baseline data when returning to "All Anime"
@@ -4238,285 +3051,16 @@ export default function GoodFilmApp() {
     navigate(`/media/${mediaType}/${item.id}`);
   }, [navigate]);
 
-  const setRating = useCallback((item: MediaItem | LibraryItem, mediaType: MediaType, rating: number) => {
-    const normalized = ensureItem(item, mediaType);
-    const k = keyFor(normalized);
-    setLibrary((prev) => {
-      const inLibrary = prev.watchlist.some((x) => keyFor(x) === k) ||
-        prev.watched.some((x) => keyFor(x) === k) ||
-        (prev.watchingItems || []).some((x) => keyFor(x) === k) ||
-        (prev.waitingItems  || []).some((x) => keyFor(x) === k);
-      return {
-        ...prev,
-        watchlist: inLibrary ? prev.watchlist : [normalized, ...prev.watchlist],
-        ratings: { ...prev.ratings, [k]: rating },
-      };
-    });
-  }, [ensureItem]);
-
-  const setWatchingSeason = useCallback((showId: number, season: number) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)];
-      const watchedEpisodesBySeason = current?.watchedEpisodesBySeason || {};
-      const selectedEpisodeBySeason = current?.selectedEpisodeBySeason || {};
-      const firstTrackedEpisode = watchedEpisodesBySeason[String(season)]?.[0] || 1;
-
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            season,
-            episodeFilter: current?.episodeFilter || "all",
-            watchedEpisodesBySeason,
-            selectedEpisodeBySeason: {
-              ...selectedEpisodeBySeason,
-              [String(season)]: selectedEpisodeBySeason[String(season)] || firstTrackedEpisode,
-            },
-          },
-        },
-      };
-    });
-  }, []);
-
-  const setEpisodeFilter = useCallback((showId: number, filter: "all" | "watched" | "unwatched") => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season: 1, selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            episodeFilter: filter,
-          },
-        },
-      };
-    });
-  }, []);
-
-  const setCurrentEpisode = useCallback((showId: number, episode: number, season?: number) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season: season || 1, episodeFilter: "all", selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      const seasonKey = String(season ?? current.season ?? 1);
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            season: season ?? current.season ?? 1,
-            selectedEpisodeBySeason: {
-              ...current.selectedEpisodeBySeason,
-              [seasonKey]: episode,
-            },
-          },
-        },
-      };
-    });
-  }, []);
-
-  const continueToNextEpisode = useCallback((showId: number, season: number, episodeNumbers: number[]) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season, episodeFilter: "all", selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      const seasonKey = String(season);
-      const watched = new Set(current.watchedEpisodesBySeason[seasonKey] || []);
-      const nextEpisode = episodeNumbers.find((ep) => !watched.has(ep)) || episodeNumbers[episodeNumbers.length - 1] || 1;
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            season,
-            selectedEpisodeBySeason: {
-              ...current.selectedEpisodeBySeason,
-              [seasonKey]: nextEpisode,
-            },
-          },
-        },
-      };
-    });
-  }, []);
 
 
-  const toggleEpisode = useCallback((showId: number, episode: number, season?: number) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season: season || 1, episodeFilter: "all", selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      const seasonKey = String(season ?? current.season ?? 1);
-      const currentSeasonEpisodes = current.watchedEpisodesBySeason[seasonKey] || [];
-      const exists = currentSeasonEpisodes.includes(episode);
-      const nextSeasonEpisodes = exists
-        ? currentSeasonEpisodes.filter((x) => x !== episode)
-        : [...currentSeasonEpisodes, episode].sort((a, b) => a - b);
 
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            lastWatchedAt: Date.now(),
-            watchedEpisodesBySeason: {
-              ...current.watchedEpisodesBySeason,
-              [seasonKey]: nextSeasonEpisodes,
-            },
-          },
-        },
-      };
-    });
-  }, []);
 
-  const markEpisodesUpTo = useCallback((showId: number, season: number, episode: number) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season, episodeFilter: "all", selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      const seasonKey = String(season);
-      const nextSeasonEpisodes = Array.from({ length: Math.max(episode - 1, 0) }, (_, i) => i + 1);
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            season,
-            lastWatchedAt: Date.now(),
-            selectedEpisodeBySeason: {
-              ...current.selectedEpisodeBySeason,
-              [seasonKey]: episode,
-            },
-            watchedEpisodesBySeason: {
-              ...current.watchedEpisodesBySeason,
-              [seasonKey]: nextSeasonEpisodes,
-            },
-          },
-        },
-      };
-    });
-  }, []);
 
-  const markSeasonComplete = useCallback((showId: number, season: number, episodeNumbers: number[]) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season, episodeFilter: "all", selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      const seasonKey = String(season);
-      const normalizedEpisodes = normalizeEpisodeNumbers(episodeNumbers);
-      const lastEpisode = normalizedEpisodes[normalizedEpisodes.length - 1] || 1;
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            season,
-            lastWatchedAt: Date.now(),
-            selectedEpisodeBySeason: {
-              ...current.selectedEpisodeBySeason,
-              [seasonKey]: lastEpisode,
-            },
-            watchedEpisodesBySeason: {
-              ...current.watchedEpisodesBySeason,
-              [seasonKey]: normalizedEpisodes,
-            },
-          },
-        },
-      };
-    });
-  }, []);
 
-  const clearSeasonEpisodes = useCallback((showId: number, season: number) => {
-    setLibrary((prev) => {
-      const current = prev.watching[String(showId)] || { season, episodeFilter: "all", selectedEpisodeBySeason: {}, watchedEpisodesBySeason: {} };
-      const seasonKey = String(season);
-      return {
-        ...prev,
-        watching: {
-          ...prev.watching,
-          [String(showId)]: {
-            ...current,
-            season,
-            lastWatchedAt: Date.now(),
-            selectedEpisodeBySeason: {
-              ...current.selectedEpisodeBySeason,
-              [seasonKey]: 1,
-            },
-            watchedEpisodesBySeason: {
-              ...current.watchedEpisodesBySeason,
-              [seasonKey]: [],
-            },
-          },
-        },
-      };
-    });
-  }, []);
 
-  const bulkLinkLibraryToTMDB = useCallback(async () => {
-    if (bulkLinking) return;
-    const uniqueItems = dedupeLibraryItems([...library.watchlist, ...(library.watchingItems || []), ...library.watched]);
-    if (!uniqueItems.length) {
-      window.alert("No library items to link.");
-      return;
-    }
 
-    setBulkLinking(true);
-    try {
-      const matches = await mapWithConcurrency(uniqueItems, 4, async (item) => {
-        try {
-          const match = await searchTMDBMatchForLibraryItem(item);
-          return { oldItem: item, match };
-        } catch {
-          return { oldItem: item, match: null };
-        }
-      });
 
-      const mapping = new Map<string, LibraryItem>();
-      let linkedCount = 0;
-      matches.forEach(({ oldItem, match }) => {
-        if (!match) return;
-        const normalized = normalizeMedia(match, oldItem.mediaType);
-        mapping.set(keyFor(oldItem), normalized);
-        if (normalized.id !== oldItem.id || normalized.title !== oldItem.title) linkedCount += 1;
-      });
 
-      setLibrary((prev) => {
-        const replaceItems = (items: LibraryItem[]) =>
-          dedupeLibraryItems(items.map((entry) => mapping.get(keyFor(entry)) || entry));
-
-        const nextWatchlist = replaceItems(prev.watchlist);
-        const nextWatched = replaceItems(prev.watched);
-        const nextRatings: Record<string, number> = {};
-        Object.entries(prev.ratings).forEach(([oldKey, value]) => {
-          const original = [...prev.watchlist, ...prev.watched].find((entry) => keyFor(entry) === oldKey);
-          if (!original) return;
-          const replaced = mapping.get(oldKey) || original;
-          nextRatings[keyFor(replaced)] = value;
-        });
-
-        const nextWatching: WatchingProgress = {};
-        Object.entries(prev.watching).forEach(([showId, progress]) => {
-          const original = [...prev.watchlist, ...prev.watched].find((entry) => entry.mediaType === "tv" && String(entry.id) === String(showId));
-          if (!original) {
-            nextWatching[showId] = progress;
-            return;
-          }
-          const replaced = mapping.get(keyFor(original)) || original;
-          nextWatching[String(replaced.id)] = progress;
-        });
-
-        const nextWatchingItems = replaceItems(prev.watchingItems || []);
-        return {
-          ...prev,
-          watchlist: nextWatchlist,
-          watchingItems: nextWatchingItems,
-          watched: nextWatched,
-          ratings: nextRatings,
-          watching: nextWatching,
-        };
-      });
-
-      window.alert(`Bulk link finished. ${linkedCount} items matched to TMDB.`);
-    } finally {
-      setBulkLinking(false);
-    }
-  }, [library, bulkLinking]);
 
   // ── Repair Library ──────────────────────────────────────────────────────────
   // Walks every library entry, fetches fresh TMDB data by ID, and replaces broken
@@ -4524,118 +3068,6 @@ export default function GoodFilmApp() {
   // bulkLinkLibraryToTMDB (which searches by title, useless when title is broken),
   // this uses the TMDB ID directly — so it can heal entries where the title was
   // saved as "Untitled" and cover every list (watchlist, watched, watching, waiting).
-  const repairLibrary = useCallback(async () => {
-    if (repairing) return;
-    const allLibraryItems = dedupeLibraryItems([
-      ...library.watchlist,
-      ...(library.watchingItems || []),
-      ...(library.waitingItems || []),
-      ...library.watched,
-    ]);
-    // Find broken entries only
-    const broken = allLibraryItems.filter(
-      (it) => !it.title || it.title === "Untitled" || !it.posterPath
-    );
-    if (!broken.length) {
-      window.alert("Library looks healthy — no broken entries found.");
-      return;
-    }
-    const ok = window.confirm(
-      `Found ${broken.length} broken entr${broken.length === 1 ? "y" : "ies"} in your library.\n\nRepair them by refetching from TMDB? This may take a moment.`
-    );
-    if (!ok) return;
-
-    setRepairing(true);
-    setRepairProgress({ done: 0, total: broken.length, fixed: 0 });
-    let fixedCount = 0;
-    let completedCount = 0;
-
-    try {
-      const fetched = await mapWithConcurrency(broken, 4, async (oldItem) => {
-        try {
-          const d = await tmdbFetch<DetailData>(`/${oldItem.mediaType}/${oldItem.id}`);
-          const resolved: MediaItem = {
-            id: d.id ?? oldItem.id,
-            media_type: oldItem.mediaType,
-            title: d.title,
-            name: d.name,
-            poster_path: d.poster_path ?? null,
-            backdrop_path: d.backdrop_path ?? null,
-            overview: d.overview,
-            release_date: d.release_date,
-            first_air_date: d.first_air_date,
-            vote_average: d.vote_average,
-            genre_ids: Array.isArray(d.genres) ? d.genres.map((g: { id: number }) => g.id) : undefined,
-          } as MediaItem;
-          return { oldItem, resolved, success: true as const };
-        } catch {
-          return { oldItem, resolved: null, success: false as const };
-        } finally {
-          completedCount += 1;
-          setRepairProgress((p) => ({ ...p, done: completedCount }));
-        }
-      });
-
-      // Build a single mapping and apply in one setLibrary call
-      const mapping = new Map<string, LibraryItem>();
-      fetched.forEach(({ oldItem, resolved, success }) => {
-        if (!success || !resolved) return;
-        const normalized = normalizeMedia(resolved, oldItem.mediaType);
-        if (!normalized.title || normalized.title === "Untitled") return;
-        mapping.set(keyFor(oldItem), normalized);
-        fixedCount += 1;
-      });
-
-      if (mapping.size === 0) {
-        window.alert("Could not repair any entries — TMDB may be unreachable or the IDs are invalid.");
-        return;
-      }
-
-      setLibrary((prev) => {
-        const replaceItems = (items: LibraryItem[]) =>
-          dedupeLibraryItems(items.map((entry) => mapping.get(keyFor(entry)) || entry));
-
-        // Migrate ratings: if an oldKey mapped to a new key, carry the rating across
-        const nextRatings: Record<string, number> = { ...prev.ratings };
-        mapping.forEach((normalized, oldKey) => {
-          const newKey = keyFor(normalized);
-          if (oldKey !== newKey && typeof nextRatings[oldKey] === "number") {
-            nextRatings[newKey] = nextRatings[oldKey];
-            delete nextRatings[oldKey];
-          }
-        });
-
-        // Migrate watching progress by id
-        const nextWatching: WatchingProgress = { ...prev.watching };
-        mapping.forEach((normalized, oldKey) => {
-          const oldId = oldKey.split("-")[1];
-          if (!oldId) return;
-          const progress = nextWatching[String(oldId)];
-          if (progress && String(normalized.id) !== String(oldId)) {
-            nextWatching[String(normalized.id)] = progress;
-            delete nextWatching[String(oldId)];
-          }
-        });
-
-        return {
-          ...prev,
-          watchlist:     replaceItems(prev.watchlist),
-          watched:       replaceItems(prev.watched),
-          watchingItems: replaceItems(prev.watchingItems || []),
-          waitingItems:  replaceItems(prev.waitingItems  || []),
-          ratings:       nextRatings,
-          watching:      nextWatching,
-        };
-      });
-
-      setRepairProgress((p) => ({ ...p, fixed: fixedCount }));
-      window.alert(
-        `Repaired ${fixedCount} of ${broken.length} broken entr${broken.length === 1 ? "y" : "ies"}.`
-      );
-    } finally {
-      setRepairing(false);
-    }
-  }, [library, repairing]);
 
   const exportLibrary = useCallback(() => {
     const payload: ImportExportPayload = {
@@ -4849,6 +3281,7 @@ export default function GoodFilmApp() {
       />
       {/* Extra bottom padding on mobile to clear the fixed bottom nav bar */}
       <main className="px-3 pb-28 sm:px-5 sm:pb-16 md:pt-20 lg:px-10 xl:px-14" style={{ scrollBehavior: "smooth" }}>
+        <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
         {(() => {
           if (activeTab === "profile") {
             return (
@@ -5223,6 +3656,7 @@ export default function GoodFilmApp() {
             );
           }
         })()}
+        </Suspense>
       </main>
 
 

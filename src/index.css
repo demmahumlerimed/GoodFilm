@@ -102,112 +102,22 @@ body::after {
 }
 
 /* ── Display font — Cormorant Garamond (high-contrast editorial serif) ───── */
-.gf-display {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  letter-spacing: -0.025em;
-  font-weight: 600;
-}
-.gf-display-800 {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  letter-spacing: -0.03em;
-  font-weight: 700;
-}
 
 /* ── Editorial display font — Cormorant Garamond ────────────────────────── */
-.gf-serif {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-}
-.gf-serif-italic {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-}
 
 /* ── Section heading — dual-layer editorial treatment ───────────────────── */
 /* Used for the animated word-reveal headings in PosterCard/SectionHeading */
-.gf-section-title {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  color: var(--gf-cream);
-  letter-spacing: -0.02em;
-}
 /* Bricolage Grotesque — inline h3-level section labels like "Tonight's Pick" */
-.gf-section-label {
-  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--gf-cream);
-}
 
 /* ── Skeleton loader — card-shaped, warm-tinted shimmer ─────────────────── */
-.gf-skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 240, 210, 0.04) 0%,
-    rgba(255, 240, 210, 0.09) 20%,
-    rgba(232, 160, 32,  0.07) 40%,
-    rgba(255, 240, 210, 0.09) 60%,
-    rgba(255, 240, 210, 0.04) 80%
-  );
-  background-size: 300% 100%;
-  animation: skeleton 2s ease-in-out infinite;
-  border-radius: 10px;
-}
-.gf-skeleton-poster {
-  aspect-ratio: 2 / 3;
-  border-radius: 12px;
-}
-.gf-skeleton-card {
-  aspect-ratio: 16 / 9;
-  border-radius: 14px;
-}
-.gf-skeleton-text {
-  height: 14px;
-  border-radius: 6px;
-}
-.gf-skeleton-text-sm {
-  height: 11px;
-  border-radius: 4px;
-}
 
 /* ── Section entrance — fade-up ─────────────────────────────────────────── */
-.gf-fade-up {
-  animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.gf-fade-up-d1 { animation-delay: 0.08s; }
-.gf-fade-up-d2 { animation-delay: 0.16s; }
-.gf-fade-up-d3 { animation-delay: 0.24s; }
-.gf-fade-up-d4 { animation-delay: 0.32s; }
 
 /* Letterboxd rail badge — warm amber pill */
-.gf-lb-badge {
-  background: linear-gradient(135deg, rgba(196, 122, 12, 0.25) 0%, rgba(232, 160, 32, 0.15) 100%);
-  color: var(--gf-amber);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  text-transform: uppercase;
-  border: 1px solid rgba(232, 160, 32, 0.20);
-}
 
 /* Card hover — warm amber aurora edge */
-.gf-card-hover {
-  transition: box-shadow 0.22s ease, transform 0.22s ease;
-}
-.gf-card-hover:hover {
-  box-shadow:
-    0 0 0 1px rgba(232, 160, 32, 0.18),
-    0 8px 32px rgba(180, 100, 8, 0.22),
-    0 2px 8px rgba(0, 0, 0, 0.6);
-  transform: translateY(-2px);
-}
 
 /* Nav active state */
-.gf-nav-active {
-  color: var(--gf-cream);
-  border-bottom-color: var(--gf-amber);
-}
 
 /* ── Mobile / phone-first globals ─────────────────────────────────────────── */
 
@@ -217,14 +127,6 @@ body::after {
 
 body, .overflow-y-auto, .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
-}
-
-.mobile-scroll::-webkit-scrollbar {
-  display: none;
-}
-.mobile-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
 }
 
 button, [role="button"] {
@@ -240,40 +142,34 @@ button, [role="button"] {
     min-height: 44px;
   }
 
-  .detail-modal-hero {
-    height: min(56vw, 240px);
-  }
-
-  .mobile-overlay-blur {
-    backdrop-filter: blur(24px) saturate(160%);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
-  }
-
   /* Bottom sheet — warm espresso surface */
-  .mobile-sheet {
-    border-radius: 20px 20px 0 0;
-    border-top: 1px solid var(--gf-border);
-    background: var(--gf-bg-surface);
-    backdrop-filter: blur(32px);
-    -webkit-backdrop-filter: blur(32px);
-    box-shadow: 0 -8px 48px rgba(0, 0, 0, 0.7);
-  }
 
   body.modal-open {
     overflow: hidden;
     position: fixed;
     width: 100%;
   }
+}
 
-  .poster-card-action {
-    opacity: 1;
+/* ── Tablet (768–1180px) + every touch screen ────────────────────────────────
+   The site has two layouts (phone < 768, desktop ≥ 768). Tablets reuse the
+   desktop one, so touch comfort is layered on here rather than forking it:
+   44px tap targets, no hover-only controls, comfortable spacing. ─────────── */
+@media (pointer: coarse) and (min-width: 768px) {
+  button, [role="button"], summary, select {
+    min-height: 44px;
   }
-
-  .h-scroll-container {
-    padding-left: 16px;
-    padding-right: 16px;
+  /* Tiny pill/dot buttons keep their look but get an invisible 44px hit area */
+  .tap-ext {
+    min-height: 0;
+  }
+  .tap-ext::after {
+    content: "";
+    position: absolute;
+    inset: -19px -8px;
   }
 }
+.tap-ext { position: relative; }
 
 /* ── Hover: only apply hover styles on pointer devices (not mobile touch) ──── */
 @media (hover: none) {
@@ -312,60 +208,8 @@ button, [role="button"] {
   }
 }
 
-/* ── Keyframes (non-Tailwind fallback) ─────────────────────────────────────── */
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(18px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes skeleton {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-@keyframes glow-pulse {
-  0%, 100% { box-shadow: 0 0 16px rgba(232,160,32,0.18); }
-  50%       { box-shadow: 0 0 32px rgba(232,160,32,0.38); }
-}
-
-/* ── Glassmorphic card surface ──────────────────────────────────────────────── */
-.gf-card-glass {
-  background: rgba(30, 22, 14, 0.72);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid rgba(255, 240, 210, 0.07);
-  border-radius: 16px;
-}
-
-/* ── Premium button — amber fill ────────────────────────────────────────────── */
-.gf-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--gf-amber);
-  color: #000;
-  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
-  font-weight: 600;
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  padding: 10px 20px;
-  border-radius: 9999px;
-  border: none;
-  cursor: pointer;
-  transition: filter 0.15s ease, transform 0.15s ease;
-}
-.gf-btn-primary:hover  { filter: brightness(1.1); }
-.gf-btn-primary:active { transform: scale(0.95); }
-
 /* ── Tailwind custom properties bridge ─────────────────────────────────────── */
 @layer utilities {
-  .bg-gf-surface  { background-color: var(--gf-bg-surface); }
-  .bg-gf-elevated { background-color: var(--gf-bg-elevated); }
-  .bg-gf-purple   { background-color: var(--gf-amber-deep); }
-  .text-gf-lavender { color: var(--gf-text-muted); }
-  .text-gf-silver   { color: var(--gf-cream); }
-  .border-gf-purple { border-color: var(--gf-border); }
-  .glow-purple {
-    box-shadow: 0 0 24px var(--gf-amber-glow), 0 0 6px rgba(232, 160, 32, 0.08);
-  }
   .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
   .font-body    { font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
   .font-serif   { font-family: 'Space Grotesk', system-ui, sans-serif; }

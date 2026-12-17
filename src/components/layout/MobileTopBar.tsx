@@ -10,10 +10,10 @@
  * Visible only below the md (768 px) breakpoint.
  */
 
-import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { Film, Search, Settings, User } from "lucide-react";
+import { Search, User } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useNotifications } from "../../hooks/useNotifications";
@@ -58,6 +58,7 @@ export function MobileTopBar({
         WebkitBackdropFilter: scrolled ? "blur(28px) saturate(160%)" : "blur(8px)",
         borderBottom: scrolled ? "0.75px solid rgba(214,207,192,0.1)" : "0.75px solid transparent",
         isolation: "isolate",
+        paddingTop: "env(safe-area-inset-top, 0px)",
       }}
     >
       {/* Bottom hairline (always subtle) */}
@@ -71,10 +72,8 @@ export function MobileTopBar({
           className="flex items-center gap-2"
           aria-label="GoodFilm home"
         >
-          <div className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#e8a020] shadow-[0_0_12px_rgba(239,180,63,0.35)]">
-            <Film size={13} className="text-black" />
-          </div>
-          <span className="text-[15px] font-black tracking-[-0.04em] text-white">
+          <img src="/app-icon.png" alt="" className="h-[28px] w-[28px] shrink-0 rounded-[7px]" />
+          <span className="font-body text-[15px] font-bold uppercase tracking-[0.16em] text-[#f5efe1]">
             GoodFilm
           </span>
         </Link>

@@ -43,17 +43,8 @@ export function getStoredSupabaseUser(): CloudUser | null {
 /** Module-scoped flag — prevents hammering a missing table on every operation. */
 let _cloudTableUnavailable = false;
 
-export function markCloudTableUnavailable(): void {
-  _cloudTableUnavailable = true;
-}
 
-export function isCloudTableUnavailable(): boolean {
-  return _cloudTableUnavailable;
-}
 
-export function resetCloudTableFlag(): void {
-  _cloudTableUnavailable = false;
-}
 
 // ── Error detection ───────────────────────────────────────────────────────────
 

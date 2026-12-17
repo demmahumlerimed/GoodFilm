@@ -6,7 +6,6 @@ export type Tab         = "home" | "movies" | "series" | "anime" | "schedule" | 
 export type AuthMode    = "login" | "signup";
 export type MediaType   = "movie" | "tv";
 export type AppLanguage = "en";
-export type CloudMode   = "unknown" | "ready" | "missing_table" | "disabled";
 
 // ── Media / TMDB ─────────────────────────────────────────────────────────────
 
@@ -50,17 +49,6 @@ export type DetailData = {
   external_ids?: { imdb_id?: string | null };
 };
 
-export type IMDbTitleData = {
-  id?: string;
-  primaryTitle?: string;
-  description?: string;
-  plot?: string;
-  primaryImage?: { url?: string | null };
-  rating?: { aggregateRating?: number; voteCount?: number };
-  ratingsSummary?: { aggregateRating?: number; voteCount?: number };
-  metacritic?: number;
-  cast?: Array<{ id?: string; name?: string; characters?: string[] }>;
-};
 
 export type OmdbData = {
   Title?: string;
