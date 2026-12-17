@@ -38,29 +38,102 @@ function buildUrl(
 
 const _tmdbCache = new Map<string, { data: unknown; exp: number }>();
 
+// Identical requests already on the wire share one promise (e.g. React
+// StrictMode running an effect twice, or two rails asking for the same list).
+const _inFlight = new Map<string, Promise<unknown>>();
+
+// ── Concurrency limiter ───────────────────────────────────────────────────────
+// TMDB rate-limits bursts (~40–50 req/s per IP) and answers with 429. The home
+// screen alone asks for ~45 lists at once, so cap how many are in flight.
+
+const MAX_CONCURRENT = 6;
+let _active = 0;
+const _queue: Array<() => void> = [];
+
+async function withSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (_active >= MAX_CONCURRENT) {
+    await new Promise<void>(resolve => _queue.push(resolve));
+  }
+  _active++;
+  try {
+    return await task();
+  } finally {
+    _active--;
+    _queue.shift()?.();
+  }
+}
+
+class TmdbHttpError extends Error {
+  status: number;
+  retryAfterMs: number | null;
+  constructor(status: number, retryAfterMs: number | null, path: string) {
+    super(`TMDB failed: ${status} ${path}`);
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+async function fetchOnce<T>(url: string, path: string): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch(url, { headers: getHeaders(), signal: controller.signal });
+    if (!res.ok) {
+      const ra = Number(res.headers.get("Retry-After"));
+      throw new TmdbHttpError(res.status, Number.isFinite(ra) && ra > 0 ? ra * 1000 : null, path);
+    }
+    return await res.json() as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchWithRetry<T>(url: string, path: string): Promise<T> {
+  const MAX_ATTEMPTS = 4;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await withSlot(() => fetchOnce<T>(url, path));
+    } catch (err) {
+      // Retry only what can succeed later: rate limits, server errors, network/timeouts.
+      const status = err instanceof TmdbHttpError ? err.status : 0;
+      const retryable = status === 0 || status === 429 || status >= 500;
+      if (!retryable || attempt >= MAX_ATTEMPTS) throw err;
+      const backoff = 500 * 2 ** (attempt - 1) + Math.random() * 250;
+      const hinted = err instanceof TmdbHttpError ? err.retryAfterMs : null;
+      await sleep(Math.min(hinted ?? backoff, 8_000));
+    }
+  }
+}
+
 export async function tmdbFetch<T>(
   path: string,
   params?: Record<string, string | number | undefined>
 ): Promise<T> {
   const url = buildUrl(path, params);
-  const now = Date.now();
   const hit = _tmdbCache.get(url);
-  if (hit && hit.exp > now) return hit.data as T;
+  if (hit && hit.exp > Date.now()) return hit.data as T;
 
-  const res = await fetch(url, { headers: getHeaders() });
-  if (!res.ok) throw new Error(`TMDB failed: ${res.status} ${path}`);
-  const data = await res.json() as T;
+  const pending = _inFlight.get(url);
+  if (pending) return pending as Promise<T>;
 
-  const ttl = path.includes("/search/") ? 60_000 : 300_000;
-  _tmdbCache.set(url, { data, exp: now + ttl });
+  const request = fetchWithRetry<T>(url, path)
+    .then((data) => {
+      const ttl = path.includes("/search/") ? 60_000 : 300_000;
+      _tmdbCache.set(url, { data, exp: Date.now() + ttl });
 
-  // Prevent unbounded growth — evict oldest 50 when over 200 entries
-  if (_tmdbCache.size > 200) {
-    const keys = Array.from(_tmdbCache.keys()).slice(0, 50);
-    keys.forEach(k => _tmdbCache.delete(k));
-  }
+      // Prevent unbounded growth — evict oldest 50 when over 200 entries
+      if (_tmdbCache.size > 200) {
+        const keys = Array.from(_tmdbCache.keys()).slice(0, 50);
+        keys.forEach(k => _tmdbCache.delete(k));
+      }
+      return data;
+    })
+    .finally(() => { _inFlight.delete(url); });
 
-  return data;
+  _inFlight.set(url, request);
+  return request;
 }
 
 // ── Logo fetching ─────────────────────────────────────────────────────────────

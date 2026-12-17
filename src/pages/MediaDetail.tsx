@@ -1,11 +1,10 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link, NavLink } from "react-router-dom";
 import { Film, ArrowLeft, Star, Play, Plus, X, Cloud, ExternalLink, Eye, Home, Tv, Wand2, Search, Check, BookmarkCheck, Heart, Sparkles } from "lucide-react";
-import { fetchEnrichedMedia, type EnrichedMedia } from "../services/mediaEnrichment";
+import { fetchTmdbMedia, fetchOmdbSupplement, type EnrichedMedia } from "../services/mediaEnrichment";
 import { POSTER_BASE, BACKDROP_BASE } from "../config";
 import type { MediaItem, MediaType, LibraryItem, CloudUser } from "../types";
 import { SERVERS, type ServerKey } from "../constants/servers";
-import { PersonModal } from "../components/media/PersonModal";
 import { loadLibrary, saveLibrary } from "../utils/storage";
 import { supabase, uploadLibraryToCloud, getStoredSupabaseUser } from "../services/supabase";
 
@@ -387,7 +386,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
   const [selectedServer, setSelectedServer] = useState<ServerKey>("111movies");
 
   // Person modal
-  const [personModalId, setPersonModalId] = useState<number | null>(null);
 
   // Auth state
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(getStoredSupabaseUser);
@@ -435,7 +433,9 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     }
     saveLibrary(lib);
     setIsWatched(!alreadyWatched);
-  }, [buildLibraryItem, mediaType]);
+    window.dispatchEvent(new Event("library-updated"));
+    if (cloudUser) uploadLibraryToCloud(cloudUser, lib).catch(() => {});
+  }, [buildLibraryItem, mediaType, cloudUser]);
 
   const toggleWatchlist = useCallback(() => {
     const item = buildLibraryItem();
@@ -449,7 +449,9 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     }
     saveLibrary(lib);
     setIsInWatchlist(!inList);
-  }, [buildLibraryItem, mediaType]);
+    window.dispatchEvent(new Event("library-updated"));
+    if (cloudUser) uploadLibraryToCloud(cloudUser, lib).catch(() => {});
+  }, [buildLibraryItem, mediaType, cloudUser]);
 
   const handleRatingChange = useCallback((v: number | null) => {
     setUserRating(v);
@@ -461,7 +463,9 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
       lib.ratings[`${mediaType}:${id}`] = v;
     }
     saveLibrary(lib);
-  }, [id, mediaType]);
+    window.dispatchEvent(new Event("library-updated"));
+    if (cloudUser) uploadLibraryToCloud(cloudUser, lib).catch(() => {});
+  }, [id, mediaType, cloudUser]);
 
   const persistWatchedEps = useCallback((next: Record<string, number[]>) => {
     if (!id) return;
@@ -537,7 +541,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
     setUserRating(lib.ratings[`${mediaType}:${id}`] ?? null);
     setWatchedEps(lib.watching[id]?.watchedEpisodesBySeason ?? {});
 
-    fetchEnrichedMedia(mediaType, id)
+    fetchTmdbMedia(mediaType, id)
       .then((e) => {
         setEnriched(e);
         setData({
@@ -564,9 +568,17 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
           production_companies: (e._tmdb as any)?.production_companies,
           credits: { cast: e.cast },
         });
+        setLoading(false);
+        if (e.imdbId) {
+          fetchOmdbSupplement(e.imdbId, e.overview)
+            .then((patch) => setEnriched((prev) => prev ? { ...prev, ...patch } : prev))
+            .catch(() => {});
+        }
       })
-      .catch(() => setError("Could not load details. Please try again."))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        setError("Could not load details. Please try again.");
+        setLoading(false);
+      });
   }, [id, mediaType]);
 
   // ── Derived values ──────────────────────────────────────────────────────────
@@ -1192,7 +1204,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                     role="Director"
                     profilePath={directorProfilePath}
                     isCredit
-                    onPersonClick={directorId ? () => setPersonModalId(directorId) : undefined}
+                    onPersonClick={directorId ? () => navigate('/person/' + directorId) : undefined}
                   />
                 )}
                 {creators.map((c) => (
@@ -1212,7 +1224,7 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
                     name={m.name}
                     role={m.character || ""}
                     profilePath={m.profile_path}
-                    onPersonClick={() => setPersonModalId(m.id)}
+                    onPersonClick={() => navigate('/person/' + m.id)}
                   />
                 ))}
               </div>
@@ -1220,19 +1232,6 @@ export default function MediaDetail({ mediaType }: { mediaType: MediaType }) {
           )}
         </>
       )}
-
-      {/* ── Person modal ── */}
-      <PersonModal
-        open={personModalId !== null}
-        personId={personModalId}
-        onClose={() => setPersonModalId(null)}
-        onOpenItem={(item: MediaItem, mediaType: MediaType) => {
-          setPersonModalId(null);
-          navigate(`/media/${mediaType}/${item.id}`);
-        }}
-        isFollowed={false}
-        onToggleFollow={() => {}}
-      />
 
       {/* ── Footer ── */}
       <footer

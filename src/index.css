@@ -8,11 +8,11 @@
    Cormorant Garamond (display) + Bricolage Grotesque (body).
    ─────────────────────────────────────────────────────────────────────────── */
 :root {
-  /* Espresso-black backgrounds — OKLCH, amber-hue tinted (hue ≈ 75°) */
-  --gf-bg-deep:       oklch(0.13 0.012 75);  /* deep espresso black              */
-  --gf-bg-surface:    oklch(0.16 0.014 75);  /* card / panel surface             */
-  --gf-bg-elevated:   oklch(0.19 0.016 75);  /* modals, popovers                 */
-  --gf-bg-card:       oklch(0.21 0.016 75);  /* card hover target                */
+  /* Deep cool-dark backgrounds */
+  --gf-bg-deep:       #0C0D11;               /* deep cool near-black             */
+  --gf-bg-surface:    #131418;               /* card / panel surface             */
+  --gf-bg-elevated:   #1A1B20;               /* modals, popovers                 */
+  --gf-bg-card:       #1E1F25;               /* card hover target                */
 
   /* Amber accent ramp — OKLCH perceptually uniform (hue 75°) */
   --gf-amber:         oklch(0.72 0.13 75);   /* primary accent                   */
@@ -80,11 +80,11 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* Velvet Cinema: warm vignette — espresso to near-black with amber kiss */
+  /* Subtle cool-dark vignette */
   background-image:
-    radial-gradient(ellipse 80% 55% at 50% -8%,  rgba(200, 130, 20, 0.12) 0%, transparent 68%),
-    radial-gradient(ellipse 55% 40% at 88% 92%,  rgba(140,  80,  8, 0.09) 0%, transparent 58%),
-    radial-gradient(ellipse 45% 35% at  8% 62%,  rgba(100,  60,  4, 0.07) 0%, transparent 52%);
+    radial-gradient(ellipse 80% 55% at 50% -8%,  rgba(60, 70, 120, 0.08) 0%, transparent 68%),
+    radial-gradient(ellipse 55% 40% at 88% 92%,  rgba(30, 35,  70, 0.06) 0%, transparent 58%),
+    radial-gradient(ellipse 45% 35% at  8% 62%,  rgba(20, 25,  55, 0.05) 0%, transparent 52%);
   background-attachment: fixed;
 }
 

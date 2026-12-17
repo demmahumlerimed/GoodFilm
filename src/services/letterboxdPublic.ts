@@ -34,8 +34,11 @@ const CORS_RELAY = "https://api.allorigins.win/raw?url=";
 
 const LB_POPULAR_URL         = "https://letterboxd.com/films/popular/this/week/";
 const LB_POPULAR_MONTH_URL   = "https://letterboxd.com/films/popular/this/month/";
-const LB_TOP_250_URL         = "https://letterboxd.com/dave/list/official-top-250-narrative-feature-films/";
-const LB_SIGHT_SOUND_URL     = "https://letterboxd.com/sight_and_sound/list/sight-sound-2022-the-official-top-250-films/";
+// The original "official Top 250 narrative features" and Sight & Sound lists were
+// deleted from Letterboxd (404). Letterboxd's own Top 500 replaces the former;
+// a faithful, correctly ordered community copy replaces the latter.
+const LB_TOP_250_URL         = "https://letterboxd.com/official/list/letterboxds-top-500-films/";
+const LB_SIGHT_SOUND_URL     = "https://letterboxd.com/tarcisiosampaio/list/sight-sound-2022/";
 const LB_HORROR_URL          = "https://letterboxd.com/films/by/rating/genre/horror/";
 const LB_ANIMATION_URL       = "https://letterboxd.com/films/by/rating/genre/animation/";
 const LB_COMEDY_URL          = "https://letterboxd.com/films/by/rating/genre/comedy/";
@@ -137,27 +140,46 @@ async function fetchLetterboxdList(url: string): Promise<LetterboxdFilm[]> {
     return data.map(({ slug, name, year, tmdbId }) => ({ slug, name, year, tmdbId }));
   }
 
-  // Local dev: CORS relay + browser DOMParser
-  const html = await fetch(`${CORS_RELAY}${encodeURIComponent(url)}`).then(r => {
+  // Local dev: CORS relay + browser DOMParser (mirrors api/letterboxd.ts parsing)
+  const html = await fetch(`${CORS_RELAY}${encodeURIComponent(toBrowseFragmentUrl(url))}`).then(r => {
     if (!r.ok) throw new Error(`CORS relay ${r.status}`);
     return r.text();
   });
   const doc = new DOMParser().parseFromString(html, "text/html");
-  const posters = Array.from(doc.querySelectorAll<HTMLElement>("[data-film-slug]"));
+  const posters = Array.from(doc.querySelectorAll<HTMLElement>("[data-item-slug], [data-film-slug]"));
   const seen = new Set<string>();
   const out: LetterboxdFilm[] = [];
   for (const el of posters) {
-    const slug = el.getAttribute("data-film-slug") || "";
+    const slug = el.getAttribute("data-item-slug") || el.getAttribute("data-film-slug") || "";
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
-    const name =
+    let name =
+      el.getAttribute("data-item-name") ||
       el.getAttribute("data-film-name") ||
       el.getAttribute("data-film-link-name") ||
       slug.replace(/-/g, " ");
-    const year = el.getAttribute("data-film-release-year") || undefined;
+    let year = el.getAttribute("data-film-release-year") || undefined;
+    const withYear = name.match(/^(.*\S)\s+\((\d{4})\)$/);
+    if (withYear) {
+      name = withYear[1];
+      year = year ?? withYear[2];
+    }
     out.push({ slug, name, year });
   }
   return out;
+}
+
+/** Browse pages load posters from a /csi/ fragment — see api/letterboxd.ts. */
+function toBrowseFragmentUrl(url: string): string {
+  const parts = new URL(url).pathname.split("/").filter(Boolean);
+  if (parts[0] !== "films") return url;
+  const base = "https://letterboxd.com/csi/films/films-browser-list";
+  if (parts[1] === "popular") return `${base}/${parts.slice(1).join("/")}/`;
+  if (parts[1] === "by" && parts[2]) {
+    const filters = parts.slice(3).join("/");
+    return `${base}/${filters ? filters + "/" : ""}by/${parts[2]}/`;
+  }
+  return url;
 }
 
 // ── TMDb resolution ──────────────────────────────────────────────────────────

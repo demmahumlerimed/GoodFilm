@@ -57,7 +57,6 @@ import { MobileWatchPage } from "./components/mobile/MobileWatchPage";
 import MoodBrowse from "./components/mood/MoodBrowse";
 import { WatchModal as WatchModalNew } from "./components/modals/WatchModal";
 import { AuthModal } from "./components/auth/AuthModal";
-import { PersonModal } from "./components/media/PersonModal";
 import {
   CatalogStatusBadge, CatalogGridCard, CatalogListRow,
   type CatalogTab, type CatalogView, type CatalogSort, type MediaFilter, type AnnotatedItem,
@@ -4291,6 +4290,7 @@ function DetailModal({
   followedPeople?: import("./types").FollowedPerson[];
   onToggleFollowPerson?: (person: import("./types").FollowedPerson) => void;
 }) {
+  const navigate = useNavigate();
   const [detail, setDetail] = useState<DetailData | null>(null);
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [selectedSeason, setSelectedSeason] = useState(1);
@@ -4301,7 +4301,6 @@ function DetailModal({
   const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [watchProviders, setWatchProviders] = useState<{ flatrate?: WatchProvider[]; rent?: WatchProvider[]; free?: WatchProvider[] } | null>(null);
   const [watchmodeSources, setWatchmodeSources] = useState<Array<{ name: string; type: string; web_url: string; source_id: number }>>([]);
-  const [personModalId, setPersonModalId] = useState<number | null>(null);
   const [noteText, setNoteText] = useState(userNote || "");
   const [noteSaved, setNoteSaved] = useState(false);
 
@@ -4873,7 +4872,7 @@ function DetailModal({
                           [tr(appLanguage, "director"), (() => {
                             const displayName = directorText !== "Unknown" ? directorText : (omdbData?.Director && omdbData.Director !== "N/A" ? omdbData.Director : directorText);
                             return directorCrewMember?.id ? (
-                              <button onClick={() => setPersonModalId(directorCrewMember.id)} className="font-semibold text-[#e8a020] transition hover:underline hover:brightness-110">{displayName}</button>
+                              <button onClick={() => navigate('/person/' + directorCrewMember.id)} className="font-semibold text-[#e8a020] transition hover:underline hover:brightness-110">{displayName}</button>
                             ) : (
                               <span className="font-semibold text-white">{displayName}</span>
                             );
@@ -4892,7 +4891,7 @@ function DetailModal({
                       <h3 className="mb-4 flex items-center gap-2 text-[15px] font-bold uppercase tracking-wider text-white/30 sm:text-[16px]"><span className="h-4 w-[2px] rounded-full bg-[#e50914]" />Cast</h3>
                       <div className="flex gap-3 overflow-x-auto pb-3 sm:gap-4" style={{ scrollbarWidth: "none" }}>
                         {castForDisplay.map((person, index) => (
-                          <motion.button key={person.id} onClick={() => setPersonModalId(person.id)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, duration: 0.25 }}
+                          <motion.button key={person.id} onClick={() => navigate('/person/' + person.id)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04, duration: 0.25 }}
                             className="group flex shrink-0 flex-col items-center gap-2 rounded-xl p-2 transition hover:bg-white/[0.04] cursor-pointer w-[90px] sm:w-[100px]">
                             <div className="h-16 w-16 overflow-hidden rounded-full bg-[#1a1a2e] ring-2 ring-white/8 transition group-hover:ring-[#e50914]/40 sm:h-[72px] sm:w-[72px]">
                               {person.profile_path ? <img src={`${POSTER_BASE}${person.profile_path}`} alt={person.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110" />
@@ -5208,14 +5207,6 @@ function DetailModal({
           </div>
         </motion.div>
       </motion.div>
-      <PersonModal
-        open={personModalId !== null}
-        personId={personModalId}
-        onClose={() => setPersonModalId(null)}
-        onOpenItem={(item, mediaType) => { setPersonModalId(null); onOpenRelated(item, mediaType); }}
-        isFollowed={(followedPeople ?? []).some(p => p.id === personModalId)}
-        onToggleFollow={(person) => onToggleFollowPerson?.({ id: person.id, name: person.name, profilePath: person.profilePath, knownFor: person.knownFor })}
-      />
       {item && mediaType === "tv" && (
         <EpisodesQuickPickModal
           open={episodesQuickPickOpen}
@@ -5825,9 +5816,14 @@ export default function GoodFilmApp() {
   }, []);
 
   const continueWatchingItems = useMemo(() => {
-    // ── TV show entries ───────────────────────────────────────────────────────
-    const tvItems = Object.entries(library.watching)
+    // TV only — only shows with at least one episode explicitly marked watched,
+    // sorted most-recently-watched first.
+    return Object.entries(library.watching)
       .map(([showId, progress]) => {
+        const totalWatched = Object.values(progress.watchedEpisodesBySeason || {})
+          .reduce((sum, arr) => sum + (arr?.length || 0), 0);
+        if (totalWatched === 0) return null;
+
         const numericId = Number(showId);
         const source =
           (library.watchingItems || []).find((item) => item.id === numericId) ||
@@ -5852,69 +5848,23 @@ export default function GoodFilmApp() {
         const progressPercent = Math.min(90, Math.max(5, (lastWatched / 10) * 100));
 
         return {
-          id: source.id,
-          mediaType: "tv" as MediaType,
-          title: "mediaType" in source ? source.title : getTitle(source),
-          image: "mediaType" in source ? (source.backdropPath || source.posterPath) : (source.backdrop_path || source.poster_path || null),
-          subtitle: `Season ${season} · Ep ${nextEpisode}`,
-          progress: progressPercent,
-          meta: watchedEpisodes.length > 0 ? `${watchedEpisodes.length} ep watched` : "Started",
-          sourceItem: source as MediaItem | LibraryItem,
-        } as StreamingRowItem;
+          _ts: progress.lastWatchedAt ?? 0,
+          item: {
+            id: source.id,
+            mediaType: "tv" as MediaType,
+            title: "mediaType" in source ? source.title : getTitle(source),
+            image: "mediaType" in source ? (source.backdropPath || source.posterPath) : (source.backdrop_path || source.poster_path || null),
+            subtitle: `Season ${season} · Ep ${nextEpisode}`,
+            progress: progressPercent,
+            meta: `${totalWatched} ep watched`,
+            sourceItem: source as MediaItem | LibraryItem,
+          } as StreamingRowItem,
+        };
       })
-      .filter(Boolean) as StreamingRowItem[];
-
-    // ── Movie entries (opened via the watch modal) ────────────────────────────
-    const watchedMovieIds = new Set(library.watched.filter(x => x.mediaType === "movie").map(x => x.id));
-    const movieItems = Object.entries(library.movieProgress || {})
-      .filter(([idStr]) => !watchedMovieIds.has(Number(idStr)))
-      .map(([idStr, entry]) => {
-        const numericId = Number(idStr);
-        const source: LibraryItem | MediaItem | undefined =
-          library.watchlist.find((x) => x.id === numericId) ||
-          (library.watchingItems || []).find((x) => x.id === numericId) ||
-          trendingMovies.find((x) => x.id === numericId) ||
-          latestMovies.find((x) => x.id === numericId) ||
-          actionMovies.find((x) => x.id === numericId) ||
-          horrorMovies.find((x) => x.id === numericId) ||
-          comedyMovies.find((x) => x.id === numericId) ||
-          topRatedMovies.find((x) => x.id === numericId) ||
-          thrillerMovies.find((x) => x.id === numericId) ||
-          animationMovies.find((x) => x.id === numericId) ||
-          familyMovies.find((x) => x.id === numericId) ||
-          documentaryMovies.find((x) => x.id === numericId) ||
-          fanFavorites.find((x) => x.id === numericId);
-
-        const image = source
-          ? ("mediaType" in source
-              ? (source.backdropPath || source.posterPath)
-              : (source.backdrop_path || source.poster_path || null))
-          : (entry.backdropPath || entry.posterPath || null);
-        if (!image && !entry.title) return null; // skip only when both image and title are missing
-
-        const displayTitle = source
-          ? ("mediaType" in source ? source.title : getTitle(source))
-          : entry.title;
-        if (!displayTitle || displayTitle === "Untitled") return null;
-
-        const daysSince = Math.floor((Date.now() - entry.lastWatchedAt) / 86_400_000);
-        const metaLabel = daysSince === 0 ? "Today" : daysSince === 1 ? "Yesterday" : `${daysSince}d ago`;
-
-        return {
-          id: numericId,
-          mediaType: "movie" as MediaType,
-          title: displayTitle,
-          image,
-          subtitle: "Movie",
-          progress: 35,   // static "in progress" marker — iframe iframe blocks true tracking
-          meta: metaLabel,
-          sourceItem: source as MediaItem | LibraryItem,
-        } as StreamingRowItem;
-      })
-      .filter(Boolean) as StreamingRowItem[];
-
-    return [...tvItems, ...movieItems];
-  }, [library.watching, library.movieProgress, library.watchlist, library.watched, library.watchingItems, library.waitingItems, trendingAnime, airingAnime, popularSeries, latestSeries, crimeTV, dramaTV, sciFiFantasyTV, animationTV, comedyTV, trendingMovies, latestMovies, actionMovies, horrorMovies, comedyMovies, topRatedMovies, thrillerMovies, animationMovies, familyMovies, documentaryMovies, fanFavorites]);
+      .filter(Boolean)
+      .sort((a, b) => b!._ts - a!._ts)
+      .map((x) => x!.item);
+  }, [library.watching, library.watchlist, library.watched, library.watchingItems, library.waitingItems, trendingAnime, airingAnime, popularSeries, latestSeries, crimeTV, dramaTV, sciFiFantasyTV, animationTV, comedyTV]);
 
   const homeRows = useMemo(() => uniqueRowDefinitions([
     { title: "🟠 Popular on Letterboxd", items: letterboxdPopular, mediaType: "movie" as MediaType },
@@ -6224,8 +6174,6 @@ export default function GoodFilmApp() {
       return updated;
     });
   }, []);
-
-  const [topPersonModalId, setTopPersonModalId] = useState<number | null>(null);
 
   const toggleFollowPerson = useCallback((person: { id: number; name: string; profilePath: string | null; knownFor: string }) => {
     setLibrary((prev) => {
@@ -6593,6 +6541,7 @@ const openWatch = useCallback((payload: {
           ...prev.watching,
           [String(showId)]: {
             ...current,
+            lastWatchedAt: Date.now(),
             watchedEpisodesBySeason: {
               ...current.watchedEpisodesBySeason,
               [seasonKey]: nextSeasonEpisodes,
@@ -6615,6 +6564,7 @@ const openWatch = useCallback((payload: {
           [String(showId)]: {
             ...current,
             season,
+            lastWatchedAt: Date.now(),
             selectedEpisodeBySeason: {
               ...current.selectedEpisodeBySeason,
               [seasonKey]: episode,
@@ -6642,6 +6592,7 @@ const openWatch = useCallback((payload: {
           [String(showId)]: {
             ...current,
             season,
+            lastWatchedAt: Date.now(),
             selectedEpisodeBySeason: {
               ...current.selectedEpisodeBySeason,
               [seasonKey]: lastEpisode,
@@ -6667,6 +6618,7 @@ const openWatch = useCallback((payload: {
           [String(showId)]: {
             ...current,
             season,
+            lastWatchedAt: Date.now(),
             selectedEpisodeBySeason: {
               ...current.selectedEpisodeBySeason,
               [seasonKey]: 1,
@@ -7985,7 +7937,7 @@ const openWatch = useCallback((payload: {
                 onRemoveFromList={removeFromCustomList}
                 onOpen={openDetail}
                 followedPeople={library.followedPeople ?? []}
-                onOpenPerson={(id) => setTopPersonModalId(id)}
+                onOpenPerson={(id) => navigate('/person/' + id)}
               />
             ) : (
               <MyListViewCinemathèque
@@ -8049,15 +8001,6 @@ const openWatch = useCallback((payload: {
         userNote={selectedItem ? library.notes[keyFor({ id: selectedItem.id, mediaType: selectedType || ("mediaType" in selectedItem ? selectedItem.mediaType : "movie") })] : ""}
         followedPeople={library.followedPeople ?? []}
         onToggleFollowPerson={toggleFollowPerson}
-      />
-      {/* Top-level PersonModal — used by Following rail in ListsView */}
-      <PersonModal
-        open={topPersonModalId !== null}
-        personId={topPersonModalId}
-        onClose={() => setTopPersonModalId(null)}
-        onOpenItem={(item, mt) => { setTopPersonModalId(null); openDetail(item, mt); }}
-        isFollowed={(library.followedPeople ?? []).some(p => p.id === topPersonModalId)}
-        onToggleFollow={toggleFollowPerson}
       />
       {IS_MOBILE
         ? <MobileWatchPage open={Boolean(watchPayload)} payload={watchPayload} onClose={closeWatch} />

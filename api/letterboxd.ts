@@ -142,37 +142,65 @@ async function fetchViaOfficialApi(
 // ── HTML scraping fallback ────────────────────────────────────────────────────
 
 function parseHtml(html: string): FilmEntry[] {
-  // Extract poster <div> blocks: each contains data-film-slug, data-film-name, data-film-release-year
-  const blockRe =
-    /data-film-slug="([^"]+)"[^>]*(?:data-film-name="([^"]*)")?[^>]*(?:data-film-release-year="([^"]*)")?/g;
+  // Each poster is one tag carrying data attributes. Letterboxd currently uses
+  // data-item-slug / data-item-name="Title (Year)"; older markup used
+  // data-film-slug / data-film-name / data-film-release-year — accept both.
+  const tagRe = /<[^>]*data-(?:item|film)-slug="[^"]+"[^>]*>/g;
+  const attr = (tag: string, name: string) =>
+    tag.match(new RegExp(`${name}="([^"]*)"`))?.[1];
   const seen = new Set<string>();
   const out: FilmEntry[] = [];
-  let m: RegExpExecArray | null;
 
-  while ((m = blockRe.exec(html)) !== null) {
-    const slug = m[1];
+  for (const [tag] of html.matchAll(tagRe)) {
+    const slug = attr(tag, "data-item-slug") ?? attr(tag, "data-film-slug");
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
-    out.push({
-      slug,
-      name: m[2] ? decodeHtmlEntities(m[2]) : slug.replace(/-/g, " "),
-      year: m[3] || undefined,
-    });
+
+    let name = decodeHtmlEntities(
+      attr(tag, "data-item-name") ?? attr(tag, "data-film-name") ?? slug.replace(/-/g, " ")
+    );
+    let year = attr(tag, "data-film-release-year") || undefined;
+    const withYear = name.match(/^(.*\S)\s+\((\d{4})\)$/);
+    if (withYear) {
+      name = withYear[1];
+      year = year ?? withYear[2];
+    }
+    out.push({ slug, name, year });
   }
   return out;
 }
 
 function decodeHtmlEntities(s: string): string {
   return s
-    .replace(/&amp;/g, "&")
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#x27;/g, "'");
+    .replace(/&amp;/g, "&");
 }
 
-async function fetchViaHtml(url: string): Promise<FilmEntry[]> {
+/**
+ * Browse pages (/films/popular/…, /films/by/<sort>/…) no longer ship posters in
+ * their HTML — the page loads them from a /csi/ fragment. Map to that fragment.
+ *   /films/popular/this/week/        → /csi/films/films-browser-list/popular/this/week/
+ *   /films/by/rating/genre/horror/   → /csi/films/films-browser-list/genre/horror/by/rating/
+ */
+function toBrowseFragmentUrl(url: string): string {
+  const u = new URL(url);
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (parts[0] !== "films") return url;
+  const base = "https://letterboxd.com/csi/films/films-browser-list";
+  if (parts[1] === "popular") return `${base}/${parts.slice(1).join("/")}/`;
+  if (parts[1] === "by" && parts[2]) {
+    const filters = parts.slice(3).join("/");
+    return `${base}/${filters ? filters + "/" : ""}by/${parts[2]}/`;
+  }
+  return url;
+}
+
+async function fetchViaHtml(listUrl: string): Promise<FilmEntry[]> {
+  const url = toBrowseFragmentUrl(listUrl);
   const res = await fetch(url, {
     headers: {
       "User-Agent":
