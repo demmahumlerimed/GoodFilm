@@ -298,10 +298,9 @@ function InlinePlayer({
       <motion.div
         layout
         transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-        className="relative overflow-hidden rounded-2xl"
+        className="relative max-h-[calc(100vh-150px)] overflow-hidden rounded-2xl lg:max-h-none"
         style={{
           aspectRatio: "16 / 9",
-          maxHeight: "calc(100vh - 150px)",
           background: "#050505",
           boxShadow: "0 0 0 1px rgba(232,160,32,0.22), 0 0 40px rgba(232,160,32,0.07), 0 32px 96px rgba(0,0,0,0.9)",
         }}
