@@ -113,12 +113,22 @@ const IS_DEV =
  * Development → falls back to allorigins CORS relay so local dev works without
  *               a running serverless environment.
  */
+// Letterboxd blocks server-side scraping unless official API credentials are set
+// on the server. Once the proxy has answered with a server error, stop asking for
+// a while instead of firing a failing request per list on every page load.
+let proxyBlockedUntil = 0;
+const PROXY_BACKOFF_MS = 10 * 60 * 1000;
+
 async function fetchLetterboxdList(url: string): Promise<LetterboxdFilm[]> {
   if (!IS_DEV) {
+    if (Date.now() < proxyBlockedUntil) throw new Error("/api/letterboxd unavailable (backing off)");
     const res = await fetch(
       `/api/letterboxd?url=${encodeURIComponent(url)}`
     );
-    if (!res.ok) throw new Error(`/api/letterboxd ${res.status}`);
+    if (!res.ok) {
+      if (res.status >= 500) proxyBlockedUntil = Date.now() + PROXY_BACKOFF_MS;
+      throw new Error(`/api/letterboxd ${res.status}`);
+    }
     const data = await res.json() as Array<{
       slug: string;
       name: string;

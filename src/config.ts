@@ -23,7 +23,13 @@ export const POSTER_BASE    = "https://image.tmdb.org/t/p/w500";
 export const BACKDROP_BASE  = "https://image.tmdb.org/t/p/w1280";
 
 // ── OMDB ────────────────────────────────────────────────────────────────────
-export const OMDB_API_KEY   = requireEnv("VITE_OMDB_API_KEY");
+// The key is sometimes pasted into the env var as the whole sample URL OMDb emails
+// out ("http://www.omdbapi.com/?i=tt3896198&apikey=XXXX"); accept that form too.
+function cleanOmdbKey(raw: string): string {
+  const fromUrl = raw.match(/[?&]apikey=([^&\s]+)/i);
+  return (fromUrl ? fromUrl[1] : raw).trim();
+}
+export const OMDB_API_KEY   = cleanOmdbKey(requireEnv("VITE_OMDB_API_KEY"));
 export const OMDB_BASE      = "https://www.omdbapi.com";
 
 // ── Supabase ────────────────────────────────────────────────────────────────
