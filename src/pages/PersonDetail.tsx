@@ -4,6 +4,7 @@ import { POSTER_BASE } from "../config";
 import { tmdbFetch } from "../services/tmdb";
 import type { MediaType } from "../types";
 import { loadLibrary, saveLibrary } from "../utils/storage";
+import { MobileInnerNav } from "../components/layout/MobileInnerNav";
 
 // ── TMDB genre dictionary ─────────────────────────────────────────────────────
 const GENRE_MAP: Record<number, string> = {
@@ -465,6 +466,7 @@ export default function PersonDetail() {
   return (
     <div className="person-index">
       <style>{CSS}</style>
+      <MobileInnerNav />
       <div className="pi-page">
 
         {/* ── Rail ── */}
@@ -739,6 +741,7 @@ export default function PersonDetail() {
           <span>Set in Bodoni Moda &amp; JetBrains Mono</span>
           <span>File {pad4(personId)} · Updated {TODAY_LABEL}</span>
         </div>
+        <div className="h-24 md:hidden" aria-hidden />
 
       </div>
     </div>

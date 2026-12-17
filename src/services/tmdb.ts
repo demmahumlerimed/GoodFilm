@@ -1,8 +1,8 @@
 import {
   TMDB_API_KEY, TMDB_BEARER, USE_BEARER,
-  API_BASE, IMDB_API_BASE,
+  API_BASE, 
 } from "../config";
-import type { MediaItem, MediaType, LibraryItem, IMDbTitleData } from "../types";
+import type { MediaItem, MediaType, LibraryItem } from "../types";
 import { getTitle, getYear } from "../utils/library";
 
 // ── Request helpers ───────────────────────────────────────────────────────────
@@ -46,7 +46,7 @@ const _inFlight = new Map<string, Promise<unknown>>();
 // TMDB rate-limits bursts (~40–50 req/s per IP) and answers with 429. The home
 // screen alone asks for ~45 lists at once, so cap how many are in flight.
 
-const MAX_CONCURRENT = 6;
+const MAX_CONCURRENT = 10;
 let _active = 0;
 // Higher priority jumps ahead of what's already queued — without this, a
 // detail-page fetch issued while ~100+ Home-page list/logo requests are
@@ -260,26 +260,5 @@ export async function searchTMDBMatchForLibraryItem(
 
 // ── IMDb API ──────────────────────────────────────────────────────────────────
 
-export async function imdbFetchTitle(imdbId: string): Promise<IMDbTitleData | null> {
-  try {
-    const res = await fetch(`${IMDB_API_BASE}/titles/${imdbId}`, {
-      headers: { accept: "application/json" },
-    });
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
-  }
-}
 
-export function extractIMDbRating(data: IMDbTitleData | null): number | null {
-  if (!data) return null;
-  const v = data.rating?.aggregateRating ?? data.ratingsSummary?.aggregateRating;
-  return typeof v === "number" ? v : null;
-}
 
-export function extractIMDbVotes(data: IMDbTitleData | null): number | null {
-  if (!data) return null;
-  const v = data.rating?.voteCount ?? data.ratingsSummary?.voteCount;
-  return typeof v === "number" ? v : null;
-}

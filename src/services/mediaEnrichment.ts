@@ -331,14 +331,3 @@ export async function fetchOmdbSupplement(
  * For faster rendering prefer fetchTmdbMedia + fetchOmdbSupplement.
  * @throws if TMDb primary fetch fails (OMDb failures are non-fatal).
  */
-export async function fetchEnrichedMedia(
-  mediaType: MediaType,
-  id: number | string
-): Promise<EnrichedMedia> {
-  const result = await fetchTmdbMedia(mediaType, id);
-  if (result.imdbId) {
-    const patch = await fetchOmdbSupplement(result.imdbId, result.overview);
-    return { ...result, ...patch };
-  }
-  return result;
-}

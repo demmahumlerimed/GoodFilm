@@ -2,7 +2,6 @@ import type {
   MediaItem, DetailData, LibraryItem, MediaType,
   UserLibrary, WatchingProgress,
 } from "../types";
-import { defaultLibrary } from "../types";
 
 // ── Key helpers ───────────────────────────────────────────────────────────────
 
@@ -279,16 +278,6 @@ export function sanitizeLibrary(input: unknown): UserLibrary {
  * Numeric score to compare library richness.
  * Used for conflict resolution when merging local vs cloud data.
  */
-export function libraryScore(library: UserLibrary): number {
-  return (
-    library.watchlist.length   * 2 +
-    library.watched.length     * 2 +
-    (library.watchingItems || []).length * 2 +
-    (library.waitingItems  || []).length * 2 +
-    Object.keys(library.ratings).length +
-    Object.keys(library.watching).length * 3
-  );
-}
 
 /**
  * Merge two libraries. Primary wins on per-key conflicts.

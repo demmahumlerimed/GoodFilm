@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Phosphor } from "@lucasmarkes/hairline/react";
 import { Bookmark, Play, Star } from "lucide-react";
 import { BACKDROP_BASE } from "../../config";
 import { tmdbFetch, fetchTMDBLogoPath } from "../../services/tmdb";
@@ -372,24 +371,6 @@ export function Hero({
         </motion.div>
       </div>
 
-      {/* ── BOTTOM-LEFT: Hairline phosphor screen — desktop only, amber-tinted ── */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 0.85 }}
-        transition={{ duration: 1.2, delay: 0.6 }}
-        className="absolute bottom-4 left-20 z-[5] hidden w-[170px] lg:[@media(min-height:840px)]:block"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          ["--hairline-plate" as string]: "#000",
-          ["--hairline-hi" as string]: "var(--gf-amber)",
-          ["--hairline-edge" as string]: "var(--gf-text-muted)",
-          ["--hairline-mid" as string]: "var(--gf-text-dim)",
-          ["--hairline-lo" as string]: "#2a231b",
-        } as React.CSSProperties}
-      >
-        <Phosphor play intensity={0.6} theme="dark" label="Phosphor screen that glows where the pointer passes" />
-      </motion.div>
-
       {/* ── Minimal dot indicators — bottom-right, out of the text block's way ── */}
       {sourceItems.length > 1 && (
         <div className="absolute bottom-6 right-6 z-[5] flex items-center gap-1.5 sm:bottom-8 sm:right-10 md:right-14 lg:right-20">
@@ -400,7 +381,7 @@ export function Hero({
                 key={entry.id}
                 onClick={(e) => { e.stopPropagation(); setHeroIndex(idx); }}
                 aria-label={`Show ${getTitle(entry)}`}
-                className="overflow-hidden rounded-full transition-[width] duration-300"
+                className="tap-ext relative overflow-hidden rounded-full transition-[width] duration-300"
                 style={{
                   width: isActive ? 32 : 6,
                   height: 6,

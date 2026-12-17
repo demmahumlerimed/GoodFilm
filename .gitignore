@@ -3,12 +3,15 @@ node_modules
 dist
 .vercel
 
-# Environment / secrets
+# Environment / secrets (keep a template committable)
 .env
 .env.*
+!.env.example
+*.pem
+*.key
 
 # TypeScript build artifacts
-tsconfig.tsbuildinfo
+*.tsbuildinfo
 
 # Generated tool output
 graphify-out/
@@ -23,11 +26,8 @@ mnt/
 # Clone worktrees
 .clone/
 
-# Local Claude Code settings (permissions, not for sharing)
-.claude/settings.local.json
-.claude/settings.json
-.claude/launch.json
-.claude/worktrees/
+# Local Claude Code folder (settings, worktrees, agents, memory) — never commit
+.claude/
 
 # Claude-flow framework boilerplate (not app code)
 .claude/agents/
@@ -47,6 +47,18 @@ LICENSE
 
 # Design reference docs (not part of the app)
 design-md/
+
+# Logs, OS and editor junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Design-extraction / tooling output
+.extract-design-system/
+design-system/
 
 # Temp / junk
 0
